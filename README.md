@@ -38,6 +38,7 @@
 demo-project/
 ├── .github/
 │   └── workflows/
+│       ├── audit.yml
 │       └── ci.yml
 ├── .dependency-cruiser.cjs
 ├── .gitignore
@@ -240,6 +241,8 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 
 实测从临时克隆直接向 `main` 推送空提交被 GitHub 拒绝（`GH013`：必须通过 pull request，且缺少 `verify`）。当前只有一名维护者，因此必需人工批准数设为 `0`：PR 与绿色 `verify` 是硬门槛，但维护者可以在检查通过后自行合并自己的 PR。治理文件路径限制与强制 Code Owner 审核尚未启用，原因见下文。
 
+仓库安全方面已开启 Secret scanning、Push protection、Dependabot alerts 与 Dependabot security updates；另有每周执行的依赖漏洞审计工作流，详见下文。
+
 ### 将 CI 设为合并前置条件（仓库管理员操作）
 
 本仓库已经启用 `protect-main`；以下步骤用于复核配置或在其他仓库复现：
@@ -263,6 +266,14 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - 无论采用哪种方式，都不要允许普通 `write` 角色直接绕过必需检查；更改门槛配置本身必须走与业务代码相同的 review 流程。
 
 参考：[GitHub Rulesets 可用规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)、[创建仓库 Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)。
+
+### 依赖与仓库安全
+
+- 已在 GitHub 仓库启用 **Secret scanning** 与 **Push protection**：前者扫描仓库与提交历史中可识别的密钥，后者在推送前拦截包含已知格式密钥的提交。识别范围受 GitHub 支持的密钥模式限制，不能替代“不要把真实密钥写入仓库”的纪律。
+- 已启用 **Dependabot alerts** 与 **Dependabot security updates**：有安全公告影响依赖时产生告警，并可创建安全升级 PR。当前**没有**启用 Dependabot version updates，也没有 `.github/dependabot.yml`，因此不会对每个普通新版本自动创建 PR；Vite+ 工具链升级仍需维护者按升级流程显式处理。
+- [.github/workflows/audit.yml](.github/workflows/audit.yml) 每周一 `02:23 UTC`（北京时间 `10:23`）自动执行，也可在 GitHub Actions 的 **Dependency audit → Run workflow** 手动触发。它在锁定安装后运行 `pnpm audit --audit-level high`；出现 high 或 critical 级别公告时工作流失败，但不会自动修改文件。该工作是独立的安全巡检，不属于同步阻塞 PR 的 `vp run verify`。
+- 截至 2026-12-17，本地 `pnpm audit --audit-level high` 的基线结果为 `No known vulnerabilities found`。
+- 当前未启用 SFW 安装防火墙、CodeQL 或 Dependency Review，也未配置部署审批。SFW 需要调整安装流程并额外信任第三方校验程序；CodeQL/Dependency Review 会增加 CI 负担。等出现相应安全需求时再引入。
 
 ## 实证验收（2026-12-17）
 
@@ -299,7 +310,7 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - **内存存储**：`MemoryTaskStore` 不持久化、不跨进程共享，也不为并发写提供事务或隔离；示例用批量命令在单进程内完成生命周期。推广到真实项目时应新写适配器并通过 `TaskStore` 注入，而不是把 I/O 塞进业务模块。
 - **测试范围**：当前 2 个测试文件共 12 个测试覆盖契约、状态机、服务错误映射和 CLI 边界；没有覆盖率百分比门槛、变异测试或端到端测试。测试证明已写出的性质，不证明所有未写出的场景；修改业务时仍必须补测试。
 - **构建与发布**：`vp pack` 输出的是面向 Node 的 ESM 示例应用（`dist/main.mjs`），不生成 npm 发布包声明或跨平台二进制；如将来发布库，应明确公共导出、声明文件与版本策略。
-- **质量供应链**：工作流固定了 Action 提交 SHA 与依赖版本，但没有自动依赖漏洞审计、secret scanning 或部署审批；这些属于项目实际部署环境后应追加的治理层。
+- **安全治理不是绝对保障**：已开启 Secret scanning、Push protection、Dependabot alerts/security updates 与每周 `pnpm audit`，但没有部署审批、SFW 安装防火墙、CodeQL 或 Dependency Review。漏洞公告库可能延迟或误报，Secret scanning 只能识别受支持的模式；安全仍依赖锁定安装、最小权限和审阅变更。
 
 ## 复用为其他 TypeScript 项目母版
 
