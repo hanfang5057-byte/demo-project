@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite-plus';
-import { COVERAGE_EXCLUDES, COVERAGE_INCLUDE } from './scripts/coverage-policy.ts';
 
 export default defineConfig({
   fmt: {
@@ -167,8 +166,8 @@ export default defineConfig({
     passWithNoTests: false,
     coverage: {
       provider: 'v8',
-      include: [...COVERAGE_INCLUDE],
-      exclude: [...COVERAGE_EXCLUDES],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/modules/*/index.ts'],
       reporter: ['text', 'json'],
       reportsDirectory: 'coverage',
       thresholds: {

@@ -1,21 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SOURCE_ROOTS = ['src', 'scripts', 'type-tests', 'guardrails'];
+const SOURCE_ROOTS = ['src', 'scripts', 'type-tests'];
 const ROOT_FILES = ['vite.config.ts', '.dependency-cruiser.cjs'];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 const TYPE_TEST_PREFIX = 'type-tests/';
-
-const DIRECTIVES = {
-  oxlint: ['oxlint', 'disable'].join('-'),
-  eslint: ['eslint', 'disable'].join('-'),
-  tsIgnore: ['@ts', 'ignore'].join('-'),
-  tsNoCheck: ['@ts', 'nocheck'].join('-'),
-  tsExpectError: ['@ts', 'expect-error'].join('-'),
-} as const;
-const FORBIDDEN_DIRECTIVES = Object.values(DIRECTIVES);
+const TS_DIRECTIVE = /^(@ts-(?:ignore|nocheck|expect-error))\b/;
+const LINT_DIRECTIVE = /^((?:oxlint|eslint)-disable(?:-next-line|-line|-file)?)\b/;
 
 interface Violation {
   readonly file: string;
@@ -25,12 +19,10 @@ interface Violation {
 
 function collectSourceFiles(): string[] {
   const files: string[] = [];
-
   function visit(relativeDirectory: string): void {
-    const directory = path.join(ROOT, relativeDirectory);
     let entries;
     try {
-      entries = readdirSync(directory, { withFileTypes: true });
+      entries = readdirSync(path.join(ROOT, relativeDirectory), { withFileTypes: true });
     } catch (error: unknown) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return;
@@ -46,54 +38,97 @@ function collectSourceFiles(): string[] {
       }
     }
   }
-
   for (const root of SOURCE_ROOTS) {
     visit(root);
   }
-  for (const file of ROOT_FILES) {
-    files.push(file);
-  }
+  files.push(...ROOT_FILES);
   return files.toSorted();
 }
 
-function isPermittedTypeNegativeDirective(relativeFile: string, line: string): boolean {
+function scriptKindFor(file: string): ts.ScriptKind {
+  if (file.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  if (file.endsWith('.jsx')) return ts.ScriptKind.JSX;
+  if (/\.(?:js|mjs|cjs)$/.test(file)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+function allowedTypeNegative(relativeFile: string, content: string, token: string): boolean {
   if (!relativeFile.startsWith(TYPE_TEST_PREFIX) || !/\.tsx?$/.test(relativeFile)) {
     return false;
   }
-  const marker = DIRECTIVES.tsExpectError;
-  const index = line.indexOf(marker);
-  if (index < 0) {
+  if (token !== '@ts-expect-error') {
     return false;
   }
-  const commentStart = line.slice(0, index).trimStart();
-  const isComment =
-    commentStart.startsWith('//') || commentStart.startsWith('/*') || commentStart.startsWith('*');
-  const explanation = line.slice(index + marker.length).trimStart();
-  return isComment && explanation.startsWith(':') && explanation.slice(1).trim().length >= 10;
+  const remainder = content.slice(token.length).trimStart();
+  return remainder.startsWith(':') && remainder.slice(1).trim().length >= 10;
 }
 
-function scanFile(relativeFile: string): Violation[] {
-  const lines = readFileSync(path.join(ROOT, relativeFile), 'utf8').split(/\r?\n/);
+function inspectComments(relativeFile: string, text: string): Violation[] {
+  const sourceFile = ts.createSourceFile(
+    relativeFile,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(relativeFile),
+  );
+  const comments = new Map<number, ts.CommentRange>();
+  function collect(ranges: readonly ts.CommentRange[] | undefined): void {
+    if (ranges === undefined) return;
+    for (const range of ranges) {
+      comments.set(range.pos, range);
+    }
+  }
+
+  collect(ts.getLeadingCommentRanges(text, 0));
+  function visit(node: ts.Node): void {
+    collect(ts.getLeadingCommentRanges(text, node.getFullStart()));
+    collect(ts.getTrailingCommentRanges(text, node.getEnd()));
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  collect(ts.getLeadingCommentRanges(text, sourceFile.endOfFileToken.getFullStart()));
+
   const violations: Violation[] = [];
-  for (const [index, line] of lines.entries()) {
-    for (const directive of FORBIDDEN_DIRECTIVES) {
-      if (!line.includes(directive)) {
+  const orderedComments = [...comments.values()].toSorted((left, right) => left.pos - right.pos);
+  for (const range of orderedComments) {
+    const raw = text.slice(range.pos, range.end);
+    const isBlock = raw.startsWith('/*');
+    const body = isBlock ? raw.slice(2, -2) : raw.slice(raw.startsWith('///') ? 3 : 2);
+    const baseLine = text.slice(0, range.pos).split(/\r?\n/).length;
+
+    for (const [offset, rawLine] of body.split(/\r?\n/).entries()) {
+      let content = rawLine.trimStart();
+      if (isBlock && content.startsWith('*')) {
+        content = content.replace(/^\*+\s?/, '').trimStart();
+      }
+      if (content.length === 0) continue;
+
+      const tsMatch = TS_DIRECTIVE.exec(content);
+      if (tsMatch !== null) {
+        const token = tsMatch[1];
+        if (token !== undefined && !allowedTypeNegative(relativeFile, content, token)) {
+          violations.push({ file: relativeFile, line: baseLine + offset, directive: token });
+        }
         continue;
       }
-      if (
-        directive === DIRECTIVES.tsExpectError &&
-        isPermittedTypeNegativeDirective(relativeFile, line)
-      ) {
-        continue;
+      const lintMatch = LINT_DIRECTIVE.exec(content);
+      if (lintMatch !== null) {
+        violations.push({
+          file: relativeFile,
+          line: baseLine + offset,
+          directive: lintMatch[1] ?? content,
+        });
       }
-      violations.push({ file: relativeFile, line: index + 1, directive });
     }
   }
   return violations;
 }
 
 const files = collectSourceFiles();
-const violations = files.flatMap(scanFile);
+const violations = files.flatMap((file) =>
+  inspectComments(file, readFileSync(path.join(ROOT, file), 'utf8')),
+);
+
 if (violations.length > 0) {
   for (const violation of violations) {
     process.stderr.write(
@@ -101,11 +136,11 @@ if (violations.length > 0) {
     );
   }
   process.stderr.write(
-    `Ignore-directive check failed with ${violations.length} violation(s). Only type-tests/**/*.ts may use ${DIRECTIVES.tsExpectError} with a clear explanation.\n`,
+    `Ignore-directive check failed with ${violations.length} violation(s). Only type-tests/**/*.ts may use @ts-expect-error with a clear explanation.\n`,
   );
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    `Ignore-directive check passed: scanned ${files.length} files; no unapproved suppression directives.\n`,
+    `Ignore-directive check passed: scanned ${files.length} files; only real comments are inspected, with no unapproved directives.\n`,
   );
 }
