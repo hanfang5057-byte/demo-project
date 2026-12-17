@@ -8,27 +8,30 @@
 
 - **让正确写法最省力**：外部数据只有一份 Zod 契约，类型由 `z.infer` 推导；状态转换只有一个入口；期望内的失败返回 `Result`，不需要猜异常。
 - **让错误难以通过**：严格的 TypeScript 选项、类型感知 Oxlint、依赖方向检查、契约测试和统一门禁共同工作；关键规则全部是 `error`。
-- **工具链精简但不降标准**：运行时与包管理、格式化、Lint、测试、构建、任务编排全部由 Vite+ 提供；唯一额外增加的静态检查器是专门检查依赖图的 dependency-cruiser。
+- **工具链精简但不降标准**：运行时与包管理、格式化、Lint、测试、构建、任务编排全部由 Vite+ 提供；额外只引入 dependency-cruiser（依赖架构）、官方 Vitest coverage provider 与 StrykerJS（测试有效性）。
 - **业务副作用可替换**：`task` 模块只依赖 `TaskStore` 接口；内存实现位于适配器；`main.ts` 负责组装。业务规则可以用同步、确定性的测试完整覆盖。
+- **测试也要被验证**：覆盖率、变异测试、构建产物冒烟测试和 PR 策略共同降低“不写测试”或“写不会失败的测试”的风险；独立验证流程补充工具无法判断的需求语义。
 - **不预建框架**：没有 Monorepo、依赖注入容器、数据库、HTTP 或 UI 框架，也没有为了“以后可能用到”而增加的抽象。
 
 ## 技术栈与职责
 
 直接依赖版本在 `package.json` 中精确固定，Node.js 与 pnpm 分别由 `.node-version` 和 `packageManager` 固定；Vite+ 内置工具版本随 `vite-plus` 版本确定（可用 `vp toolchain` 查看），完整依赖解析由 `pnpm-lock.yaml` 锁定。
 
-| 组件                                                                 | 版本                                                                                                                                  | 职责                                                            |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Node.js                                                              | `26.15.0`（LTS Lithium）                                                                                                              | 运行时；由 `.node-version` 固定，CI 读取同一文件                |
-| pnpm                                                                 | `11.28.5`                                                                                                                             | 包管理与确定性安装；由 `packageManager` 固定                    |
-| [Vite+](https://viteplus.dev/)                                       | `1.11.0`（内含 Vite `8.4.4`、Rolldown `1.5.0`、Vitest `5.1.2`、Oxlint `1.98.0`、Oxfmt `0.83.0`、tsrs `7.1.0-rc.5`、tsdown `0.23.10`） | 本地 `vp` CLI、任务编排、开发检查、测试运行、Node 应用打包      |
-| TypeScript                                                           | `6.0.3`                                                                                                                               | `tsc --noEmit` 类型检查；`@types/node` `26.6.12` 提供 Node 类型 |
-| [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware)          | Vite+ 内置 `1.98.0`                                                                                                                   | 类型感知静态分析，不单独安装或配置第二套 Lint 工具              |
-| Oxfmt                                                                | Vite+ 内置 `0.83.0`                                                                                                                   | 代码格式检查与格式化                                            |
-| [Vitest](https://vitest.dev/)                                        | Vite+ 内置 `5.1.2`                                                                                                                    | 自动化测试；从 `vite-plus/test` 导入 API，不单独安装            |
-| tsdown                                                               | Vite+ 内置 `0.23.10`                                                                                                                  | `vp pack` 将 `src/main.ts` 打包为可直接运行的 ESM 文件          |
-| [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) | `18.9.1`                                                                                                                              | 静态依赖图与架构规则                                            |
-| [Zod](https://zod.dev/)                                              | `4.6.7`                                                                                                                               | 外部数据运行时契约及类型推导；生产依赖                          |
-| GitHub Actions                                                       | `actions/checkout` 与 `voidzero-dev/setup-vp` 均固定到提交 SHA                                                                        | 在 push 与 pull request 上执行与本地相同的门禁                  |
+| 组件                                                                   | 版本                                                                                                                                  | 职责                                                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Node.js                                                                | `26.15.0`（LTS Lithium）                                                                                                              | 运行时；由 `.node-version` 固定，CI 读取同一文件                                |
+| pnpm                                                                   | `11.28.5`                                                                                                                             | 包管理与确定性安装；由 `packageManager` 固定                                    |
+| [Vite+](https://viteplus.dev/)                                         | `1.11.0`（内含 Vite `8.4.4`、Rolldown `1.5.0`、Vitest `5.1.2`、Oxlint `1.98.0`、Oxfmt `0.83.0`、tsrs `7.1.0-rc.5`、tsdown `0.23.10`） | 本地 `vp` CLI、任务编排、开发检查、测试运行、Node 应用打包                      |
+| TypeScript                                                             | `6.0.3`                                                                                                                               | `tsc --noEmit` 类型检查；`@types/node` `26.6.12` 提供 Node 类型                 |
+| [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware)            | Vite+ 内置 `1.98.0`                                                                                                                   | 类型感知静态分析，不单独安装或配置第二套 Lint 工具                              |
+| Oxfmt                                                                  | Vite+ 内置 `0.83.0`                                                                                                                   | 代码格式检查与格式化                                                            |
+| [Vitest](https://vitest.dev/)                                          | Vite+ 内置 `5.1.2`，同时直接固定 `vitest` `5.1.2`                                                                                     | 自动化测试；直接依赖供 Stryker runner 解析，overrides 保证与 Vite+ 共用同一版本 |
+| [@vitest/coverage-v8](https://vitest.dev/config/coverage)              | `5.1.2`                                                                                                                               | 官方 V8 覆盖率 provider；在 `vp test --coverage` 中执行 100% 门槛               |
+| [StrykerJS](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) | `@stryker-mutator/core` 与 `@stryker-mutator/vitest-runner` 均为 `10.1.1`                                                             | 对核心业务逻辑做变异测试，检查测试能否发现故意注入的缺陷                        |
+| tsdown                                                                 | Vite+ 内置 `0.23.10`                                                                                                                  | `vp pack` 将 `src/main.ts` 打包为可直接运行的 ESM 文件                          |
+| [dependency-cruiser](https://github.com/sverweij/dependency-cruiser)   | `18.9.1`                                                                                                                              | 静态依赖图与架构规则                                                            |
+| [Zod](https://zod.dev/)                                                | `4.6.7`                                                                                                                               | 外部数据运行时契约及类型推导；生产依赖                                          |
+| GitHub Actions                                                         | `actions/checkout` 与 `voidzero-dev/setup-vp` 均固定到提交 SHA                                                                        | 在 push 与 pull request 上执行与本地相同的门禁                                  |
 
 **TypeScript 版本的实证选择**：调研时 npm 最新稳定版是 `7.0.2`，但 dependency-cruiser `18.9.1` 明确只接受 TypeScript `>=2.0.0 <7.0.0 || >=7.1.0 <8.0.0`，且实测在 `7.0.2` 下只巡游到 0 个模块并继续返回成功，存在假绿风险。因此项目将直接使用的 `typescript` 固定为兼容且最新的 `6.0.3`，让依赖图检查真实生效；Vite+ 自身的类型感知后端仍使用其内置 `tsrs 7.1.0-rc.5`。待 dependency-cruiser 支持稳定版 `7.1+` 后再同步升级，并重新运行全部探针。
 
@@ -37,9 +40,10 @@
 ```text
 demo-project/
 ├── .github/
-│   └── workflows/
-│       ├── audit.yml
-│       └── ci.yml
+│   ├── workflows/
+│   │   ├── audit.yml
+│   │   └── ci.yml
+│   └── pull_request_template.md
 ├── .dependency-cruiser.cjs
 ├── .gitignore
 ├── .node-version
@@ -48,6 +52,10 @@ demo-project/
 ├── package.json
 ├── pnpm-lock.yaml
 ├── pnpm-workspace.yaml        # 仅承载 pnpm 配置；没有多 Package workspace
+├── scripts/
+│   ├── check-pr-quality.ts    # PR 测试变更与改动行覆盖率策略
+│   └── smoke.ts               # 构建产物 CLI 冒烟测试
+├── stryker.config.json        # 变异测试范围与阈值
 ├── tsconfig.json
 ├── vite.config.ts
 └── src/
@@ -66,13 +74,13 @@ demo-project/
         └── result.ts          # 通用 Result<T, E> 与 ok/err
 ```
 
-`pnpm-workspace.yaml` 是 pnpm 11 在安装时写入的供应链策略例外配置（仅 `minimumReleaseAgeExclude`），不代表拆分了多个业务 Package。`node_modules/`、`.pnpm-store/`、`dist/` 和 `coverage/` 均被忽略；`dist/` 是可重建产物。
+`pnpm-workspace.yaml` 仅承载 pnpm 配置（供应链策略例外 `minimumReleaseAgeExclude`，以及让 Vite+ 与 Stryker 共用同一份 Vite/Vitest 的 `overrides`），不代表拆分了多个业务 Package。`node_modules/`、`.pnpm-store/`、`dist/`、`coverage/` 和 `.stryker-tmp/` 均被忽略；`dist/` 与 `coverage/` 是可重建产物。
 
 ## 工程硬约束
 
 ### TypeScript
 
-`tsconfig.json` 同时覆盖 `src/**/*.ts`（包括测试与适配器）和 `vite.config.ts`，启用：
+`tsconfig.json` 同时覆盖 `src/**/*.ts`（包括测试与适配器）、`scripts/**/*.ts` 和 `vite.config.ts`，启用：
 
 - `strict`
 - `noUncheckedIndexedAccess`
@@ -83,7 +91,7 @@ demo-project/
 - `noUnusedLocals`、`noUnusedParameters`
 - `forceConsistentCasingInFileNames`
 - `allowUnreachableCode: false`、`allowUnusedLabels: false`
-- `verbatimModuleSyntax`、`isolatedModules`、`noUncheckedSideEffectImports`
+- `verbatimModuleSyntax`、`isolatedModules`、`noUncheckedSideEffectImports`、`erasableSyntaxOnly`（允许 Node.js 直接运行 `scripts/` 中的 TypeScript）
 
 ### Oxlint（Vite+ `lint` 块，全部关键规则为 `error`）
 
@@ -95,6 +103,7 @@ demo-project/
 - Promise 与异步：`typescript/no-floating-promises`（同时禁止用 `void` 或 IIFE 掩盖，`checkThenables: true`）、`typescript/no-misused-promises`、`typescript/await-thenable`、`typescript/require-await`、`no-async-promise-executor`。
 - 状态分支：`typescript/switch-exhaustiveness-check`，不把 `default` 当作联合类型已穷尽的理由；tsc 的 `noImplicitReturns` 同时兜底。
 - 无效代码与未使用项：`no-unused-vars`、`no-unreachable`、`no-unused-labels`、`no-constant-condition`、`no-constant-binary-expression`、`no-unused-expressions`、`no-useless-catch` 等；`correctness` 与 `suspicious` 类别整体设为 `error`。
+- 测试质量：对 `src/**/*.test.ts` 启用 Vitest 插件，`vitest/expect-expect`、`vitest/no-disabled-tests`、`vitest/no-focused-tests`、`vitest/no-conditional-expect`、`vitest/no-standalone-expect`、`vitest/no-commented-out-tests`、`vitest/no-identical-title`、`vitest/valid-expect` 全部为 `error`。
 - 其他基础约束：`eqeqeq`、`prefer-const`、`no-var`、`no-console`。
 
 已通过探针确认这些规则确实由 Oxlint 报错，而不是只存在于配置中。当前 Oxlint 官方文档说明类型感知规则覆盖 `60/62` 个 typescript-eslint 类型感知规则；本项目的必选清单全部有实现。Oxlint 的 `no-fallthrough` 对“`case` 内 `return` 后紧跟下一个 `case`”存在误报，所以没有启用它；fallthrough 由强制开启的 tsc `noFallthroughCasesInSwitch` 负责。`typescript/consistent-return` 同样关闭：它不理解已穷尽的 `switch` 必然返回，而 `noImplicitReturns` 与穷尽性规则已覆盖该风险。
@@ -185,10 +194,14 @@ node dist/main.mjs create 'BAD ID' '   '
 ### 常用命令
 
 ```bash
-vp run verify          # 完整统一门禁：六项检查，任一失败即非零退出
+vp run verify          # 完整统一门禁：九项检查，任一失败即非零退出
 vp run build           # vp pack → dist/main.mjs + sourcemap
 vp run start           # node dist/main.mjs，运行内置示范
-vp test                # 单次测试（非 watch）
+vp test                # 单次测试（非 watch，不收集覆盖率）
+vp run test:coverage   # vp test --coverage，执行 100% 覆盖率门槛并写 coverage/
+vp run test:mutation   # stryker run，对核心业务逻辑做变异测试
+vp run smoke           # 运行构建产物 dist/main.mjs 的冒烟测试
+vp run quality:policy  # 生产变更/测试变更与改动行覆盖率检查（需要 DIFF_BASE）
 vp test watch          # 开发时监听测试
 vp check               # Vite+ 原生组合：格式检查 + Lint + 类型检查（不带 --fix）
 vp fmt                 # 主动格式化并写回文件（开发时显式使用）
@@ -204,10 +217,13 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 2. `vp run lint` → `vp lint`
 3. `vp run format:check` → `vp fmt --check`
 4. `vp run arch:check` → `depcruise ...`
-5. `vp test`
-6. `vp pack`
+5. `vp run test:coverage` → `vp test --coverage`
+6. `vp run test:mutation` → `stryker run`
+7. `vp pack`
+8. `vp run smoke` → 实际执行 `dist/main.mjs` 的生命周期、自定义批量和非法输入路径
+9. `vp run quality:policy` → 在 `DIFF_BASE` 已设置时执行 PR 差异策略；本地未设置时明确打印 skipped
 
-命令串使用 `&&`，Vite Task 会拆成独立步骤并在首个失败处停止。整个过程只读取源码并写入可重建的 `dist/`，不会格式化、自动修复或改写源文件。`vp check --fix`、`vp fmt`、`vp lint --fix` 会修改文件，因此不用于验证门禁。
+命令串使用 `&&`，Vite Task 会拆成独立步骤并在首个失败处停止。整个过程只读取源码并写入可重建的 `dist/` 与 `coverage/`，不会格式化、自动修复或改写源文件；Stryker 的临时副本目录在运行后清理。`vp check --fix`、`vp fmt`、`vp lint --fix` 会修改文件，因此不用于验证门禁。CI 在 PR 事件下为 `verify` 设置 `DIFF_BASE` 与 `PR_LABELS`；本地想近似复现 PR 策略可执行 `DIFF_BASE=origin/main vp run verify`。
 
 ## 创建新业务模块
 
@@ -222,16 +238,39 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 
 标准模块目录不需要新增 dependency-cruiser 规则：公共入口与内部实现规则会自动覆盖。若新增 `src/` 下的顶层目录、引入新的消息中间件或改变“谁能依赖谁”的职责边界，则必须同时更新 `.dependency-cruiser.cjs` 和架构探针，不能只靠文档约定。
 
+## 测试质量门禁
+
+截至 2026-12-17，仓库有 2 个测试文件、14 个 Vitest 测试，并有一个构建产物冒烟脚本。`service.test.ts` 覆盖任务契约、状态机与存储错误映射；`cli.test.ts` 覆盖参数校验、批量执行、`fail`/`show` 命令、首个错误后的短路行为与退出码；`MemoryTaskStore` 通过 CLI 集成测试被使用。下面的机制不仅要求“测试通过”，还检查测试是否真的能发现问题。
+
+### 自动化层
+
+- **覆盖率（100%）**：`vp run test:coverage` 使用 `@vitest/coverage-v8 5.1.2`，统计 `src/**/*.ts`，排除 `*.test.ts`、`src/main.ts` 和模块重导出入口 `src/modules/*/index.ts`。全局与每文件的 statements、branches、functions、lines 都必须达到 `100%`。`src/main.ts` 由构建产物冒烟测试实际执行，重导出文件不包含可执行逻辑；新增但完全没被测试引用的 `src/` 文件仍会被计入并导致失败。
+- **变异测试（95% 门槛）**：`vp run test:mutation` 使用 StrykerJS `10.1.1` 与官方 Vitest runner。默认变异范围是所有 `src/modules/**/service.ts` 和 `src/shared/**/*.ts`（排除 `*.test.ts`）；只对核心业务逻辑做变异，避免对 Zod 配置字符串或 CLI 展示文案产生大量无意义变异。`stryker.config.json` 设置 `high: 100`、`low: 95`、`break: 95`，分数低于 95 时失败，报告写入 `coverage/mutation.json`。新增模块只要遵循 `service.ts` 约定就会自动纳入。
+- **构建产物冒烟测试**：`vp run smoke` 运行 `scripts/smoke.ts`，在打包后实际启动 `dist/main.mjs`，验证默认演示、自定义完成路径和非法输入的退出码/输出；它弥补了 Vitest 只测试源码、不验证最终产物组装的问题。
+- **PR 差异策略**：`vp run quality:policy`（`scripts/check-pr-quality.ts`）需要 `DIFF_BASE`。CI 在 `pull_request` 事件中设置 `DIFF_BASE=origin/<base>` 与 `PR_LABELS`，检查两件事：
+  1. 如果非测试的 `src/**/*.ts` 发生变化，但没有新增/修改任何测试文件，则失败；仅当 PR 带有仓库中已创建的 `tests-not-needed` 标签时才显式豁免此项。
+  2. 基于 `coverage/coverage-final.json` 检查本次改动的新增可执行行，行覆盖率必须至少 `90%`。`tests-not-needed` 标签**不会**豁免这一项，也不会豁免 100% 全量覆盖率、变异测试或 `verify` 的其他阶段。
+     本地未设置 `DIFF_BASE` 时，该脚本会明确打印 `PR quality policy skipped` 并返回 `0`；覆盖率、变异测试、冒烟测试等无基准依赖的门禁始终执行。`push`/`main` 事件不设置 `DIFF_BASE`，因此差异策略只在 PR 上运行；`main` 已经过 PR 保护，且合并后的完整 `verify` 仍会运行。
+- **Vitest 测试质量 Lint**：见上文的 Vitest 插件规则，禁止空测试、跳过/聚焦测试、条件断言、注释掉的测试和重复标题。
+
+### 需要流程保障的部分
+
+- **红-绿回归流程**：修复缺陷时，先新增或调整测试，并确认它能在旧实现上失败，再修改实现。新增测试自己不会证明这一点，因此要在 PR 中记录失败证据；`vp run verify` 无法自动知道某个测试是否在修改实现之前就已经通过。
+- **独立验证**：非平凡逻辑变更由不同上下文的验证者（另一个 Agent 或人工）只依据需求、公共契约和 diff 审查，尝试构造反例或指出无法杀死变异体的测试。`.github/pull_request_template.md` 已提供测试完整性检查项和独立验证记录模板。
+- **无法在单维护者公开仓库中完全强制的部分**：隐藏验收测试、测试配置的强制双人审批需要可信的第二位维护者/CODEOWNERS、支持 push rulesets 的套餐或外部验收集。当前 `protect-main` 只强制 PR 与 `verify`；拥有仓库管理员权限的维护者仍可修改测试、阈值或治理配置。真正的独立验收需要把验收集放在 Agent 无权修改的位置，这属于后续治理增强，不能靠本仓库脚本单独解决。
+
+截至 2026-12-17 的基线：`14/14` 测试通过，所有纳入统计的文件在四项覆盖率指标上均为 `100%`，Stryker 的 `117` 个变异体全部被杀死（mutation score `100%`），冒烟测试通过。
+
 ## CI 与 GitHub Rulesets
 
 ### 仓库内工作流
 
 `.github/workflows/ci.yml` 在 `push` 与 `pull_request` 上运行，只有一个 `verify` Job：
 
-- `actions/checkout` 固定到提交 `3d3c42e5aac5ba805825da76410c181273ba90b1`（v7.0.1），且不持久化凭据。
+- `actions/checkout` 固定到提交 `3d3c42e5aac5ba805825da76410c181273ba90b1`（v7.0.1），不持久化凭据；使用 `fetch-depth: 0` 获取完整历史，以便 PR 中计算 `merge-base` 与差异行。
 - `voidzero-dev/setup-vp` 固定到提交 `18364cd6654b7cbd8e66ce9e864c858e19681f28`（v1.23.1），从 `.node-version` 选择 Node.js `26.15.0`，并从 `package.json` 的精确版本自动解析 Vite+ `1.11.0`；启用依赖缓存但不替我们安装依赖。
 - 显式执行 `vp install --frozen-lockfile`；锁文件不一致或安装失败都会使对应步骤失败。
-- 执行业务入口完全相同的 `vp run verify`；没有 `continue-on-error`、`|| true` 或可选步骤。任一步失败，Job 与工作流失败。
+- 执行统一入口 `vp run verify`；在 `pull_request` 事件中由环境变量注入 `DIFF_BASE=origin/<base>` 与 `PR_LABELS`，触发差异测试策略。没有 `continue-on-error`、`|| true` 或可选步骤。任一步失败，Job 与工作流失败。
 
 **当前仓库状态**：项目已发布为 [公开仓库](https://github.com/hanfang5057-byte/demo-project)（`main` 为默认分支）。GitHub Actions 的 `CI / verify` 已实际运行并通过（[首次运行 49954612807](https://github.com/hanfang5057-byte/demo-project/actions/runs/49954612807)，`conclusion: success`）。公开仓库上生效的 [`protect-main` 分支规则集](https://github.com/hanfang5057-byte/demo-project/rules/29760270) 已启用，`bypass_actors` 为空，强制执行：
 
@@ -299,6 +338,19 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 
 首轮探针还揭示了一个配置缺陷：`.dependency-cruiser.cjs` 最初把 `node_modules` 放进 `exclude`，同时排除了已解析的第三方依赖，导致合成包没有被检查；修正为仅 `doNotFollow node_modules` 后，未声明依赖被正确拦截。这个例子也说明反向探针必须实际执行，不能只看规则名称是否存在。TypeScript 7.0 与 dependency-cruiser 的不兼容同样是在实际运行中发现的，随后通过固定兼容版本解决。
 
+测试质量门禁也做了独立反向探针，均在临时分支上执行并删除，随后回到正常分支重新验证：
+
+| 探针                                                                                                          | 实际观察                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新增未被任何测试引用的 `src/shared/untested-probe.ts`                                                         | `vp test --coverage` 退出 `1`；每文件 thresholds 报告该文件行/函数/语句均为 `0%`，低于 `100%`                                                                               |
+| 把“拒绝全部非法转换”的测试弱化为只检查 `transition(...).ok === false`（不再检查错误字段、不再验证不修改输入） | 14 个测试仍全部通过，覆盖率仍为 `100%`；但 `vp run test:mutation` 退出 `1`，存活变异体 `10` 个，变异分数从 `100%` 降到 `91.45%`，低于 `95%` 门槛                            |
+| 临时测试包含无断言、`.skip`、`.only`、条件 `expect` 和测试块外的 `expect`                                     | `vp lint` 退出 `1`，分别报告 `vitest/expect-expect`、`no-disabled-tests`、`no-focused-tests`、`no-conditional-expect`、`no-standalone-expect`                               |
+| 只向生产文件追加注释、不改任何测试                                                                            | `vp run quality:policy` 无标签时退出 `1`，报告 `Production files changed without any added or modified test file`；带 `tests-not-needed` 标签时该存在性检查被显式豁免并通过 |
+| 在带 `tests-not-needed` 标签的情况下，再向生产文件加入未被测试执行的导出函数                                  | `vp test --coverage` 退出 `1`，同时 `quality:policy` 退出 `1`，报告改动可执行覆盖率为 `0/1 = 0.0%`（要求 `90%`）；证明标签不能豁免覆盖率                                    |
+| 当前分支相对 `origin/main` 的正常改动                                                                         | `DIFF_BASE=origin/main vp run verify` 通过，输出 `Changed-line executable coverage: 11/11 (100.0%; required 90%)` 与 `PR quality policy passed`                             |
+
+这些测试说明：覆盖率能挡住“没写/没执行”，变异测试能挡住“执行了但断言不强”，PR 策略能挡住“生产代码改了但测试没动”；后者不是完全不可绕过的安全边界（拥有仓库管理权限的人仍可修改阈值或添加豁免标签），所以还需要独立验证和后续治理配置保护。
+
 ## 当前能力边界与剩余风险
 
 - **远程门禁已启用，但人工审查层仍待补强**：公开仓库的 `protect-main` Ruleset 已要求 PR、`verify`、最新基线并禁止删除与强推，直接推送已被实测拒绝。但单维护者模式下必需人工批准数为 `0`，且 GitHub Free 公开仓库不支持 push rulesets 的治理路径限制；强制 Code Owner 审核也需要第二位可审批的维护者。要补齐治理文件保护，需要增加可信协作者，或使用支持 push rulesets 的套餐/仓库类型。
@@ -308,24 +360,26 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - **架构检查是静态导入图**：无法阻止通过字符串拼接的动态 `import()`/`require()`、`eval` 或生成代码绕过；本项目不使用这些机制。路径约定规则会放行显式从 `index.ts` 再导出的内容，因此公共入口的导出面仍需 code review。
 - **依赖版本兼容窗口**：`typescript` 在 dependency-cruiser 支持稳定 `7.1+` 前保持 `6.0.3`。升级 TypeScript、dependency-cruiser、Vite+ 或 Node.js 时必须重新运行 `vp run verify` 与全部反向探针；不要只依赖 Renovate/Dependabot 自动合并。
 - **内存存储**：`MemoryTaskStore` 不持久化、不跨进程共享，也不为并发写提供事务或隔离；示例用批量命令在单进程内完成生命周期。推广到真实项目时应新写适配器并通过 `TaskStore` 注入，而不是把 I/O 塞进业务模块。
-- **测试范围**：当前 2 个测试文件共 12 个测试覆盖契约、状态机、服务错误映射和 CLI 边界；没有覆盖率百分比门槛、变异测试或端到端测试。测试证明已写出的性质，不证明所有未写出的场景；修改业务时仍必须补测试。
+- **测试质量已自动化，但不是证明一切**：当前 2 个测试文件共 14 个测试、100% 覆盖率门槛、Stryker 变异门槛（95%）和构建产物冒烟测试；变异范围只覆盖 `src/modules/**/service.ts` 与 `src/shared/**/*.ts`，不覆盖 schema 字符串、CLI 展示层或真实数据库/网络集成。100% 覆盖率只针对受测 `src/` 文件，不能替代断言质量和需求审查。
+- **独立验收仍受单维护者限制**：PR 差异策略只在设置 `DIFF_BASE` 时运行，`tests-not-needed` 标签可以显式豁免“必须有测试变更”的存在性检查；拥有管理员权限的维护者仍可修改阈值或测试配置。隐藏验收测试、强制第三人审批或服务端治理路径保护需要第二位维护者、外部验收集或更高级 GitHub 套餐，当前仅通过 PR 模板和 AGENTS.md 约束。
 - **构建与发布**：`vp pack` 输出的是面向 Node 的 ESM 示例应用（`dist/main.mjs`），不生成 npm 发布包声明或跨平台二进制；如将来发布库，应明确公共导出、声明文件与版本策略。
 - **安全治理不是绝对保障**：已开启 Secret scanning、Push protection、Dependabot alerts/security updates 与每周 `pnpm audit`，但没有部署审批、SFW 安装防火墙、CodeQL 或 Dependency Review。漏洞公告库可能延迟或误报，Secret scanning 只能识别受支持的模式；安全仍依赖锁定安装、最小权限和审阅变更。
 
 ## 复用为其他 TypeScript 项目母版
 
-1. 复制仓库内容（保留 `.github/`、`src/modules/task/` 与所有配置文件）到新目录，删除生成目录 `.pnpm-store/`、`dist/` 与 `node_modules/`。
-2. 将 `package.json` 和 `README.md` 中的名称、描述与包名替换为目标项目；保留精确版本和 `packageManager`，运行 `vp install` 生成新的锁文件。
-3. 先保留 `task` 作为可运行基线并执行 `vp run verify`；再按“创建新业务模块”的方式添加目标领域模块，最后才删除示例模块及其独占测试/适配器。
-4. 参照 `.dependency-cruiser.cjs` 调整顶层目录与允许依赖方向，并为新规则各加一个临时违规探针，确认能拦截后再清理。
-5. 根据目标领域收紧 Zod 契约、状态机与测试；不要复制一份专用类型来绕过 `z.infer`，也不要在模块里直接实例化新的适配器。
-6. 接入真实 GitHub 仓库后，按上文启用 Rulesets，并将该仓库可用的治理变更方案落实到组织权限和 CODEOWNERS。
-7. 每次依赖工具升级都重新执行正反向验证，记录实际命令与结果；没有新的证据就不要沿用旧的“通过”结论。
+1. 复制仓库内容（保留 `.github/`、`scripts/`、`stryker.config.json`、`src/modules/task/` 与所有配置文件）到新目录，删除生成目录 `.pnpm-store/`、`dist/`、`coverage/`、`.stryker-tmp/` 与 `node_modules/`。
+2. 将 `package.json` 和 `README.md` 中的名称、描述与包名替换为目标项目；保留精确版本、`packageManager` 与 `pnpm-workspace.yaml` 的 Vite/Vitest overrides，运行 `vp install` 生成新的锁文件。
+3. 先保留 `task` 作为可运行基线并执行 `vp run verify`（覆盖 14 个示例测试的 100% 覆盖率与 100% 变异分数）；再按“创建新业务模块”的方式添加目标领域模块，最后才删除示例模块及其独占测试/适配器。
+4. 参照 `.dependency-cruiser.cjs` 调整顶层目录与允许依赖方向，并为新规则各加一个临时违规探针，确认能拦截后再清理。新增模块的 `service.ts` 会自动进入变异范围；若核心逻辑放在其他命名文件，必须同步调整 `stryker.config.json` 并有意识地保留或提高阈值。
+5. 根据目标领域收紧 Zod 契约、状态机与测试；不要复制一份专用类型来绕过 `z.infer`，也不要在模块里直接实例化新的适配器。任何覆盖率排除项、阈值变化或变异范围缩小都按治理配置变更处理。
+6. 接入真实 GitHub 仓库后，按上文启用 Rulesets，创建 `tests-not-needed` 标签（只在显式说明理由时使用），并将该仓库可用的治理变更方案落实到组织权限和 CODEOWNERS；让 PR 模板和独立验证流程真正进入日常协作。
+7. 每次依赖工具升级都重新执行正反向验证，记录实际命令与结果；没有新的证据就不要沿用旧的“通过”结论。`@vitest/coverage-v8` 与直接依赖的 `vitest` 必须与 Vite+ 内置的 Vitest 版本保持一致，升级时一起更新。
 
 ## 官方资料
 
 - [Vite+ 入门](https://viteplus.dev/guide) · [Check](https://viteplus.dev/guide/check) · [Lint](https://viteplus.dev/guide/lint) · [Format](https://viteplus.dev/guide/fmt) · [Test](https://viteplus.dev/guide/test) · [Pack](https://viteplus.dev/guide/pack) · [Run](https://viteplus.dev/guide/run) · [CI](https://viteplus.dev/guide/ci)
 - [Oxlint 类型感知 Lint](https://oxc.rs/docs/guide/usage/linter/type-aware) 与 [规则目录](https://oxc.rs/docs/guide/usage/linter/rules)
+- [Vitest Coverage 配置](https://vitest.dev/config/coverage) · [StrykerJS Vitest Runner](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) · [StrykerJS 配置](https://stryker-mutator.io/docs/stryker-js/configuration/)
 - [dependency-cruiser 规则参考](https://github.com/sverweij/dependency-cruiser/blob/master/doc/rules-reference.md)
 - [GitHub Rulesets：可用规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) · [创建 Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
 - [Zod 文档](https://zod.dev/)
