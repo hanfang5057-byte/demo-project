@@ -1,0 +1,21 @@
+# Restrict quality-governance and test-integrity files to the repository owner.
+# This file is preparatory until the branch ruleset enables "Require review from Code Owners"
+# and a distinct trusted reviewer/Agent identity exists. See docs/governance-trust-boundary.md.
+
+/.github/                    @hanfang5057-byte
+/.gitignore                  @hanfang5057-byte
+/.node-version               @hanfang5057-byte
+/.dependency-cruiser.cjs     @hanfang5057-byte
+/AGENTS.md                   @hanfang5057-byte
+/README.md                   @hanfang5057-byte
+/docs/                       @hanfang5057-byte
+/package.json                @hanfang5057-byte
+/pnpm-lock.yaml              @hanfang5057-byte
+/pnpm-workspace.yaml         @hanfang5057-byte
+/scripts/                    @hanfang5057-byte
+/stryker.config.json         @hanfang5057-byte
+/tsconfig.json               @hanfang5057-byte
+/type-tests/                 @hanfang5057-byte
+/vite.config.ts              @hanfang5057-byte
+/src/**/*.test.ts            @hanfang5057-byte
+/src/**/*.spec.ts            @hanfang5057-byte

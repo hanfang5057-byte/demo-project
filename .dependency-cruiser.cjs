@@ -86,6 +86,27 @@ module.exports = {
         dependencyTypesNot: ['type-only'],
       },
     },
+    {
+      name: 'business-cannot-import-side-effect-core',
+      severity: 'error',
+      comment:
+        'Business modules and shared code must receive filesystem, network, process, randomness and dynamic-loading capabilities through ports.',
+      from: { path: '^src/(modules|shared)/' },
+      to: {
+        dependencyTypes: ['core'],
+        path: '^(node:)?(fs|fs/promises|http|https|http2|net|tls|dgram|dns|child_process|worker_threads|cluster|inspector|module|vm|repl|readline|readline/promises|process|crypto)$',
+      },
+    },
+    {
+      name: 'business-cannot-import-network-client',
+      severity: 'error',
+      comment:
+        'Business modules and shared code must use an injected port, not a network client library.',
+      from: { path: '^src/(modules|shared)/' },
+      to: {
+        path: '^node_modules/(axios|got|node-fetch|undici|ky|superagent|request|ws|socket\\.io-client)(/|$)',
+      },
+    },
   ],
   options: {
     doNotFollow: { path: ['node_modules'] },

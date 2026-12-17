@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Result } from '../shared/result.js';
-import { createTaskService } from '../modules/task/index.js';
+import { createTaskService, parseTimestamp, type Timestamp } from '../modules/task/index.js';
 import { parseCliBatch, runCli, type CliIo } from './cli.js';
 import { MemoryTaskStore } from './memory-task-store.js';
 
-const T0 = 1_700_000_000_000;
+const T0_MS = 1_700_000_000_000;
+const T0 = parseTimestamp(T0_MS);
 
 function createIo(): {
   readonly io: CliIo;
@@ -73,10 +74,10 @@ describe('CLI input adapter', () => {
 
   it('runs the full batch against one store and writes one JSON document per command', () => {
     const capture = createIo();
-    let now = T0;
-    const clock = (): number => {
+    let now = T0_MS;
+    const clock = (): Timestamp => {
       now += 1;
-      return now;
+      return parseTimestamp(now);
     };
     const exitCode = runCli(
       [
@@ -105,22 +106,22 @@ describe('CLI input adapter', () => {
         id: 'task-7',
         title: 'Ship the demo',
         status: 'running',
-        startedAt: T0 + 1,
+        startedAt: T0_MS + 1,
       }),
       JSON.stringify({
         id: 'task-7',
         title: 'Ship the demo',
         status: 'completed',
-        startedAt: T0 + 1,
-        completedAt: T0 + 2,
+        startedAt: T0_MS + 1,
+        completedAt: T0_MS + 2,
       }),
       JSON.stringify([
         {
           id: 'task-7',
           title: 'Ship the demo',
           status: 'completed',
-          startedAt: T0 + 1,
-          completedAt: T0 + 2,
+          startedAt: T0_MS + 1,
+          completedAt: T0_MS + 2,
         },
       ]),
     ]);
@@ -155,7 +156,7 @@ describe('CLI input adapter', () => {
 
   it('supports fail and show commands in one batch', () => {
     const capture = createIo();
-    let now = T0;
+    let now = T0_MS;
     const exitCode = runCli(
       [
         'create',
@@ -176,7 +177,7 @@ describe('CLI input adapter', () => {
       capture.io,
       () => {
         now += 1;
-        return now;
+        return parseTimestamp(now);
       },
     );
 
@@ -184,8 +185,8 @@ describe('CLI input adapter', () => {
       id: 'task-8',
       title: 'Ship failure path',
       status: 'failed',
-      startedAt: T0 + 1,
-      failedAt: T0 + 2,
+      startedAt: T0_MS + 1,
+      failedAt: T0_MS + 2,
       reason: 'Checks failed',
     };
     expect(exitCode).toBe(0);
@@ -196,7 +197,7 @@ describe('CLI input adapter', () => {
         id: 'task-8',
         title: 'Ship failure path',
         status: 'running',
-        startedAt: T0 + 1,
+        startedAt: T0_MS + 1,
       }),
       JSON.stringify(failedTask),
       JSON.stringify(failedTask),

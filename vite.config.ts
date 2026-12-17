@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus';
+import { COVERAGE_EXCLUDES, COVERAGE_INCLUDE } from './scripts/coverage-policy.ts';
 
 export default defineConfig({
   fmt: {
@@ -48,11 +49,10 @@ export default defineConfig({
       'typescript/ban-ts-comment': [
         'error',
         {
-          'ts-expect-error': 'allow-with-description',
+          'ts-expect-error': true,
           'ts-ignore': true,
           'ts-nocheck': true,
           'ts-check': false,
-          minimumDescriptionLength: 10,
         },
       ],
       'typescript/no-floating-promises': [
@@ -90,6 +90,76 @@ export default defineConfig({
           'vitest/valid-expect': 'error',
         },
       },
+      {
+        files: ['type-tests/**/*.ts'],
+        rules: {
+          'typescript/ban-ts-comment': [
+            'error',
+            {
+              'ts-expect-error': 'allow-with-description',
+              'ts-ignore': true,
+              'ts-nocheck': true,
+              'ts-check': false,
+              minimumDescriptionLength: 10,
+            },
+          ],
+        },
+      },
+      {
+        files: ['src/modules/**/*.ts', 'src/shared/**/*.ts'],
+        rules: {
+          'no-eval': 'error',
+          'no-implied-eval': 'error',
+          'no-new-func': 'error',
+          'no-restricted-globals': [
+            'error',
+            {
+              globals: [
+                { name: 'fetch', message: 'Business code must use an injected port.' },
+                { name: 'WebSocket', message: 'Business code must use an injected port.' },
+                { name: 'XMLHttpRequest', message: 'Business code must use an injected port.' },
+                { name: 'process', message: 'Business code must receive env/process data.' },
+                { name: 'Date', message: 'Business code must receive time from the caller.' },
+                {
+                  name: 'performance',
+                  message: 'Business code must receive time from the caller.',
+                },
+                {
+                  name: 'crypto',
+                  message: 'Business code must receive randomness from the caller.',
+                },
+                { name: 'require', message: 'Dynamic loading must not be used in business code.' },
+              ],
+              checkGlobalObject: true,
+            },
+          ],
+          'no-restricted-properties': [
+            'error',
+            {
+              object: 'Math',
+              property: 'random',
+              message: 'Business code must receive randomness from the caller.',
+            },
+          ],
+          'no-restricted-imports': [
+            'error',
+            {
+              patterns: [
+                {
+                  regex:
+                    '^(node:)?(fs|fs/promises|http|https|http2|net|tls|dgram|dns|child_process|worker_threads|cluster|inspector|module|vm|repl|readline(?:/promises)?|process|crypto)$',
+                  message: 'Business code must not import side-effectful Node APIs.',
+                },
+                {
+                  regex:
+                    '^(axios|got|node-fetch|undici|ky|superagent|request|ws|socket\\.io-client)(/.*)?$',
+                  message: 'Business code must use an injected port instead of a network client.',
+                },
+              ],
+            },
+          ],
+        },
+      },
     ],
   },
   test: {
@@ -97,8 +167,8 @@ export default defineConfig({
     passWithNoTests: false,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/modules/*/index.ts'],
+      include: [...COVERAGE_INCLUDE],
+      exclude: [...COVERAGE_EXCLUDES],
       reporter: ['text', 'json'],
       reportsDirectory: 'coverage',
       thresholds: {
