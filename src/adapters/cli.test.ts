@@ -55,6 +55,9 @@ describe('CLI input adapter', () => {
       { type: 'list' },
     ]);
 
+    const tooManyCommands = Array.from({ length: 101 }, (_, index) =>
+      index === 0 ? ['list'] : ['--', 'list'],
+    ).flat();
     for (const invalid of [
       [],
       ['create', 'task-7'],
@@ -62,6 +65,7 @@ describe('CLI input adapter', () => {
       ['fail', 'task-7', '   '],
       ['unknown'],
       ['list', '--', 'bad-command'],
+      tooManyCommands,
     ]) {
       expect(parseCliBatch(invalid).ok).toBe(false);
     }
@@ -145,6 +149,87 @@ describe('CLI input adapter', () => {
     expect(domainCode).toBe(1);
     expect(domainCapture.stdout()).toBe('');
     expect(domainCapture.stderr()).toBe(
+      `${JSON.stringify({ error: { code: 'task/not-found', taskId: 'missing' } })}\n`,
+    );
+  });
+
+  it('supports fail and show commands in one batch', () => {
+    const capture = createIo();
+    let now = T0;
+    const exitCode = runCli(
+      [
+        'create',
+        'task-8',
+        'Ship failure path',
+        '--',
+        'start',
+        'task-8',
+        '--',
+        'fail',
+        'task-8',
+        'Checks failed',
+        '--',
+        'show',
+        'task-8',
+      ],
+      createTaskService(new MemoryTaskStore()),
+      capture.io,
+      () => {
+        now += 1;
+        return now;
+      },
+    );
+
+    const failedTask = {
+      id: 'task-8',
+      title: 'Ship failure path',
+      status: 'failed',
+      startedAt: T0 + 1,
+      failedAt: T0 + 2,
+      reason: 'Checks failed',
+    };
+    expect(exitCode).toBe(0);
+    expect(capture.stderr()).toBe('');
+    expect(capture.stdout().trimEnd().split('\n')).toEqual([
+      JSON.stringify({ id: 'task-8', title: 'Ship failure path', status: 'pending' }),
+      JSON.stringify({
+        id: 'task-8',
+        title: 'Ship failure path',
+        status: 'running',
+        startedAt: T0 + 1,
+      }),
+      JSON.stringify(failedTask),
+      JSON.stringify(failedTask),
+    ]);
+  });
+
+  it('stops a batch at the first domain error without executing later commands', () => {
+    const capture = createIo();
+    const exitCode = runCli(
+      [
+        'create',
+        'task-9',
+        'First task',
+        '--',
+        'start',
+        'missing',
+        '--',
+        'create',
+        'task-10',
+        'Must not run',
+        '--',
+        'list',
+      ],
+      createTaskService(new MemoryTaskStore()),
+      capture.io,
+      () => T0,
+    );
+
+    expect(exitCode).toBe(1);
+    expect(capture.stdout().trimEnd().split('\n')).toEqual([
+      JSON.stringify({ id: 'task-9', title: 'First task', status: 'pending' }),
+    ]);
+    expect(capture.stderr()).toBe(
       `${JSON.stringify({ error: { code: 'task/not-found', taskId: 'missing' } })}\n`,
     );
   });

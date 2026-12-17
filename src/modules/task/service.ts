@@ -2,6 +2,7 @@ import { err, ok, type Result } from '../../shared/result.js';
 import {
   type CreateTaskInput,
   type PendingTask,
+  type RunningTask,
   type Task,
   type TaskAction,
   type TaskId,
@@ -106,6 +107,22 @@ function invalidTimeOrder(
   };
 }
 
+function transitionRunning(
+  task: RunningTask,
+  action: TaskAction,
+): Result<Task, TaskTransitionError> {
+  if (action.type === 'start') {
+    return err(invalidTransition(task, 'running'));
+  }
+  if (action.at < task.startedAt) {
+    return err(invalidTimeOrder(task.id, task.startedAt, action.at));
+  }
+  if (action.type === 'complete') {
+    return ok({ ...task, status: 'completed', completedAt: action.at });
+  }
+  return ok({ ...task, status: 'failed', failedAt: action.at, reason: action.reason });
+}
+
 /**
  * The single transition function for the task lifecycle.
  *
@@ -121,28 +138,9 @@ export function transition(task: Task, action: TaskAction): Result<Task, TaskTra
       return err(invalidTransition(task, actionStatus(action)));
 
     case 'running':
-      switch (action.type) {
-        case 'start':
-          return err(invalidTransition(task, 'running'));
-        case 'complete':
-          if (action.at < task.startedAt) {
-            return err(invalidTimeOrder(task.id, task.startedAt, action.at));
-          }
-          return ok({ ...task, status: 'completed', completedAt: action.at });
-        case 'fail':
-          if (action.at < task.startedAt) {
-            return err(invalidTimeOrder(task.id, task.startedAt, action.at));
-          }
-          return ok({
-            ...task,
-            status: 'failed',
-            failedAt: action.at,
-            reason: action.reason,
-          });
-      }
+      return transitionRunning(task, action);
 
     case 'completed':
-      return err(invalidTransition(task, actionStatus(action)));
     case 'failed':
       return err(invalidTransition(task, actionStatus(action)));
   }

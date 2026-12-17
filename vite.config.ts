@@ -75,10 +75,45 @@ export default defineConfig({
         },
       ],
     },
+    overrides: [
+      {
+        files: ['src/**/*.test.ts'],
+        plugins: ['vitest'],
+        rules: {
+          'vitest/expect-expect': 'error',
+          'vitest/no-commented-out-tests': 'error',
+          'vitest/no-conditional-expect': 'error',
+          'vitest/no-disabled-tests': 'error',
+          'vitest/no-focused-tests': 'error',
+          'vitest/no-identical-title': 'error',
+          'vitest/no-standalone-expect': 'error',
+          'vitest/valid-expect': 'error',
+        },
+      },
+    ],
   },
   test: {
     include: ['src/**/*.test.ts'],
     passWithNoTests: false,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/modules/*/index.ts'],
+      reporter: ['text', 'json'],
+      reportsDirectory: 'coverage',
+      thresholds: {
+        lines: 100,
+        functions: 100,
+        statements: 100,
+        branches: 100,
+        perFile: {
+          lines: 100,
+          functions: 100,
+          statements: 100,
+          branches: 100,
+        },
+      },
+    },
   },
   pack: {
     entry: ['src/main.ts'],
