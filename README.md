@@ -4,13 +4,9 @@
 
 远程仓库：[hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)。
 
-## 工程理念
+## 设计初心
 
-- **让正确写法最省力**：外部数据只有一份 Zod 契约，领域类型由 Schema 推导；状态转换只有一个入口；可预期失败用 `Result` 返回；领域对象只读。
-- **用工具而不是口号约束代码**：严格 TypeScript、类型感知 Oxlint、dependency-cruiser、领域测试和少量轻量校验脚本共同工作，不依赖 Agent 记忆。
-- **保持小型母版**：不预建 Monorepo、依赖注入框架、数据库或通用测试框架；只保留经过验证、能减少错误代码的规则。
-- **测试也要检查有效性**：正常业务测试、100% 覆盖率、构建产物 Smoke Test 和独立运行的 Guardrails 反向探针分别覆盖不同层次；变异测试作为核心业务专项验证。
-- **清楚说明边界**：静态检查不是运行时安全沙箱，单维护者仓库不等于独立可信治理；需要更强保证的真实项目再按需接入部署治理。
+工程演进、反思和母版优化统一以 [`docs/design-principles.md`](docs/design-principles.md) 的十条设计初心为基准；日常开发中工具无法完全强制的关键约定见 [`AGENTS.md`](AGENTS.md)。
 
 ## 技术栈
 
@@ -34,11 +30,19 @@
 
 ```text
 demo-project/
+├── .agents/
+│   └── skills/
+│       └── engineering-retrospective/
+│           └── SKILL.md            # 按需工程反思与母版优化分析
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml
 │   │   └── audit.yml
 │   └── pull_request_template.md
+├── docs/
+│   ├── design-principles.md        # 设计初心的唯一权威定义
+│   └── retrospectives/
+│       └── 2026-12-17-governance-complexity.md
 ├── .dependency-cruiser.cjs
 ├── .gitignore
 ├── .node-version
@@ -122,6 +126,10 @@ node scripts/guardrails.ts --probe <id>    # 单独运行探针
 - `vp run test:mutation` 使用 StrykerJS，变异范围为 `src/modules/**/service.ts` 与 `src/shared/**/*.ts`（排除测试），`high: 100`、`low: 95`、`break: 95`。报告写入 `coverage/mutation.json`。
 - PR 级增量覆盖率、强制测试文件变更检查及其豁免/审批机制已删除；质量判断依赖上面的通用门禁、测试和代码评审，而不是自定义 PR 治理系统。
 
+## 工程反思
+
+重要功能/版本完成、反复返工、错误代码通过门禁、规则误报或工具成本上升后，可按需使用 [`.agents/skills/engineering-retrospective/SKILL.md`](.agents/skills/engineering-retrospective/SKILL.md)。它只输出证据驱动的《工程反思报告》与优化提案，默认不修改代码或门禁，不进入 `verify`/CI；普通开发任务无需调用。真实示例见 [`docs/retrospectives/2026-12-17-governance-complexity.md`](docs/retrospectives/2026-12-17-governance-complexity.md)。
+
 ## 核心工程约束
 
 ### 类型与领域模型
@@ -152,7 +160,7 @@ node scripts/guardrails.ts --probe <id>    # 单独运行探针
 ## 复用为新项目
 
 1. 复制仓库内容到新目录，删除 `.pnpm-store/`、`dist/`、`coverage/`、`.stryker-tmp/` 与 `node_modules/`。
-2. 替换 `package.json` 与 README 中的名称/描述；保留精确版本、`packageManager`、`pnpm-workspace.yaml` 的版本 overrides 和 `test:coverage` 配置，运行 `vp install` 生成锁文件。
+2. 替换 `package.json` 与 README 中的名称/描述；保留精确版本、`packageManager`、`pnpm-workspace.yaml` 的版本 overrides 和 `test:coverage` 配置，运行 `vp install` 生成锁文件。保留 `docs/design-principles.md`、`.agents/skills/engineering-retrospective/SKILL.md` 与 AGENTS 的按需使用说明。
 3. 先保留 `task` 示例并运行 `vp run verify`、`vp run verify:guardrails` 与 `vp run test:mutation` 作为基线；再按业务模块约定新增模块，最后删除示例模块及专属适配器/测试。
 4. 按目标领域修改 `.dependency-cruiser.cjs`、`vite.config.ts` 和 `scripts/guardrails.ts` 的规则与探针；扩展或收紧规则时验证合法代码通过、违规代码产生预期诊断。
 5. 用 Zod 设定期望的品牌类型、只读模型、不变量与状态机；不要复制规则、第二份领域类型或绕过端口直接引入 IO。核心状态机/不变量变化后运行 `vp run test:mutation`。
