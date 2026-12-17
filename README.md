@@ -2,6 +2,8 @@
 
 面向 AI Agent 持续开发和维护的高约束、低复杂度 TypeScript 工程母版。它刻意保持单仓库、单 Package、少量文件和清晰的模块边界，把最容易出错的规则交给编译器、Lint、架构检查和自动化测试，而不是依赖 Agent 记忆。
 
+远程仓库：[hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)（private，`main` 分支）。
+
 ## 设计理念
 
 - **让正确写法最省力**：外部数据只有一份 Zod 契约，类型由 `z.infer` 推导；状态转换只有一个入口；期望内的失败返回 `Result`，不需要猜异常。
@@ -230,11 +232,11 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - 显式执行 `vp install --frozen-lockfile`；锁文件不一致或安装失败都会使对应步骤失败。
 - 执行业务入口完全相同的 `vp run verify`；没有 `continue-on-error`、`|| true` 或可选步骤。任一步失败，Job 与工作流失败。
 
-**当前环境没有配置 GitHub 远程仓库，也没有创建或启用任何远程分支保护；本仓库只交付了可执行的工作流配置。** 首次推送到 GitHub 并完成一次运行后，GitHub 才会注册 `verify` 状态检查，之后才能在 Ruleset 中选择它。
+**当前仓库状态**：项目已推送到 [hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)（private）。首个提交的 `CI / verify` 已在 GitHub Actions 上实际运行并通过（[run 49954612807](https://github.com/hanfang5057-byte/demo-project/actions/runs/49954612807)，`conclusion: success`），`verify` 状态检查已注册。当前账号下的该私有仓库处于 GitHub Free 计划；实际调用 Rulesets 与经典分支保护 API 都返回 `403`，提示需要升级 GitHub Pro 或将仓库设为公开。因此**目前尚未启用任何远程分支保护或必需状态检查**，下面的启用步骤供升级套餐或调整可见性后使用。
 
 ### 将 CI 设为合并前置条件（仓库管理员操作）
 
-1. 推送仓库到 GitHub，确认 `CI / verify` 已成功运行。若使用私有仓库，请确认套餐支持 Rulesets（GitHub Free 对公共仓库支持；私有仓库通常需要 Pro、Team 或 Enterprise）。
+1. 确认 `CI / verify` 已成功运行（本仓库首个运行已通过）。若使用私有仓库，请确认套餐支持 Rulesets（GitHub Free 对公共仓库支持；私有仓库通常需要 Pro、Team 或 Enterprise）。
 2. 打开 **Settings → Rules → Rulesets → New branch ruleset**，名称例如 `protect-main`，将 Enforcement status 设为 **Active**。
 3. 在 Target branches 中添加默认分支（如 `main`），或按团队分支策略选择需要保护的分支。
 4. Bypass list 保持为空（或只允许极少数的治理应急角色/团队）；启用 **Restrict deletions**、**Block force pushes**。
@@ -278,7 +280,7 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 
 ## 当前能力边界与剩余风险
 
-- **GitHub 侧尚未实证**：本地没有 GitHub 远程，无法运行工作流或启用 Rulesets；`.github/workflows/ci.yml` 的 YAML 与命令路径已由本地同一 `vp run verify` 验证，但不能据此声称 GitHub 上已经变绿或分支保护已经生效。
+- **远程分支保护尚未启用**：GitHub Actions 已实际运行并通过，证明工作流和远程 CI 路径可用；但当前 GitHub Free 私有仓库不支持 Rulesets 或经典分支保护（API 返回 `403`），因此 `main` 目前没有强制合并门槛。升级到支持的套餐或改为公开仓库后，再按上文步骤启用 `verify` 必需检查与治理路径保护。
 - **类型系统只覆盖编译期**：运行时外部输入仍必须经过 Zod；不要把 `as`、`any` 或 JSON 解析结果直接传入内部接口。OpenAPI、JSON Schema 等外部 schema 若将来出现，应从同一 Zod 源导出，避免双份定义。
 - **Oxlint 并非全覆盖**：它不是完整的 ESLint 插件生态替代品；当前类型感知规则覆盖并非 100%，本项目只启用并实证了上列规则。`typescript/consistent-return` 与 `no-fallthrough` 由前述编译器选项替代。自定义规则没有引入，除非确实需要且官方插件机制值得增加复杂度。
 - **忽略注释仍有残余通道**：eslint 风格的 disable 无效，但原生 `oxlint-disable*` 仍可能压低单行规则；`reportUnusedDisableDirectives` 只能找出未使用的指令。治理上由 AGENTS.md 禁止，并由治理配置保护；当前没有额外脚本扫描新增加的 native disable。
