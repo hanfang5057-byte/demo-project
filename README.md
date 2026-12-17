@@ -74,7 +74,7 @@ demo-project/
         └── result.ts          # 通用 Result<T, E> 与 ok/err
 ```
 
-`pnpm-workspace.yaml` 仅承载 pnpm 配置（供应链策略例外 `minimumReleaseAgeExclude`，以及让 Vite+ 与 Stryker 共用同一份 Vite/Vitest 的 `overrides`），不代表拆分了多个业务 Package。`node_modules/`、`.pnpm-store/`、`dist/`、`coverage/` 和 `.stryker-tmp/` 均被忽略；`dist/` 与 `coverage/` 是可重建产物。
+`pnpm-workspace.yaml` 仅承载 pnpm 配置（供应链策略例外 `minimumReleaseAgeExclude`、让 Vite+ 与 Stryker 共用同一份 Vite/Vitest 的 `overrides`，以及把 Stryker 传递依赖 `qs`/`minimatch` 固定到已修复版本的安全覆盖），不代表拆分了多个业务 Package。`node_modules/`、`.pnpm-store/`、`dist/`、`coverage/` 和 `.stryker-tmp/` 均被忽略；`dist/` 与 `coverage/` 是可重建产物。
 
 ## 工程硬约束
 
@@ -312,6 +312,7 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - 已启用 **Dependabot alerts** 与 **Dependabot security updates**：有安全公告影响依赖时产生告警，并可创建安全升级 PR。当前**没有**启用 Dependabot version updates，也没有 `.github/dependabot.yml`，因此不会对每个普通新版本自动创建 PR；Vite+ 工具链升级仍需维护者按升级流程显式处理。
 - [.github/workflows/audit.yml](.github/workflows/audit.yml) 每周一 `02:23 UTC`（北京时间 `10:23`）自动执行，也可在 GitHub Actions 的 **Dependency audit → Run workflow** 手动触发。它在锁定安装后运行 `pnpm audit --audit-level high`；出现 high 或 critical 级别公告时工作流失败，但不会自动修改文件。该工作是独立的安全巡检，不属于同步阻塞 PR 的 `vp run verify`。
 - 截至 2026-12-17，本地 `pnpm audit --audit-level high` 的基线结果为 `No known vulnerabilities found`。
+- 引入 Stryker 后首次审计发现其传递依赖 `qs@6.15.1` 与 `minimatch@10.2.6` 含 6 个 moderate 公告；`pnpm-workspace.yaml` 现通过 `qs@* → 6.17.2`、`minimatch@* → 11.0.13` 覆盖到已修复版本，重新审计为 `No known vulnerabilities found`。其中 `minimatch 11` 超出 Stryker 声明的 `~10.2.4` 范围，当前 117 个变异体的 Stryker 运行仍正常；升级 Stryker 时优先移除超出声明范围的覆盖并重新验证审计与变异测试。
 - 当前未启用 SFW 安装防火墙、CodeQL 或 Dependency Review，也未配置部署审批。SFW 需要调整安装流程并额外信任第三方校验程序；CodeQL/Dependency Review 会增加 CI 负担。等出现相应安全需求时再引入。
 
 ## 实证验收（2026-12-17）
