@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../../shared/result.js';
 import {
+  isTimestampOrderValid,
   type CreateTaskInput,
   type PendingTask,
   type RunningTask,
@@ -68,7 +69,7 @@ export interface TaskService {
 }
 
 export function createTask(input: CreateTaskInput): PendingTask {
-  return { id: input.id, title: input.title, status: 'pending' };
+  return Object.freeze({ id: input.id, title: input.title, status: 'pending' });
 }
 
 function actionStatus(action: TaskAction): Exclude<TaskStatus, 'pending'> {
@@ -114,13 +115,15 @@ function transitionRunning(
   if (action.type === 'start') {
     return err(invalidTransition(task, 'running'));
   }
-  if (action.at < task.startedAt) {
+  if (!isTimestampOrderValid(task.startedAt, action.at)) {
     return err(invalidTimeOrder(task.id, task.startedAt, action.at));
   }
   if (action.type === 'complete') {
-    return ok({ ...task, status: 'completed', completedAt: action.at });
+    return ok(Object.freeze({ ...task, status: 'completed', completedAt: action.at }));
   }
-  return ok({ ...task, status: 'failed', failedAt: action.at, reason: action.reason });
+  return ok(
+    Object.freeze({ ...task, status: 'failed', failedAt: action.at, reason: action.reason }),
+  );
 }
 
 /**
@@ -133,7 +136,7 @@ export function transition(task: Task, action: TaskAction): Result<Task, TaskTra
   switch (task.status) {
     case 'pending':
       if (action.type === 'start') {
-        return ok({ ...task, status: 'running', startedAt: action.at });
+        return ok(Object.freeze({ ...task, status: 'running', startedAt: action.at }));
       }
       return err(invalidTransition(task, actionStatus(action)));
 

@@ -2,15 +2,24 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MIN_CHANGED_LINE_COVERAGE, isExplicitlyExcludedFromCoverage } from './coverage-policy.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COVERAGE_FILE = path.join(ROOT, 'coverage/coverage-final.json');
-const MIN_CHANGED_LINE_COVERAGE = 90;
-const TEST_EXEMPTION_LABEL = 'tests-not-needed';
+const TRUSTED_MAINTAINERS = ['hanfang5057-byte'] as const;
+const GITHUB_API_VERSION = '2022-11-28';
 
 interface LineCoverage {
   readonly executable: Set<number>;
   readonly covered: Set<number>;
+}
+
+interface ReviewRecord {
+  readonly id: number;
+  readonly login: string;
+  readonly state: string;
+  readonly commitId: string;
+  readonly submittedAt: string;
 }
 
 function writeOut(message: string): void {
@@ -175,27 +184,124 @@ function loadCoverage(): Map<string, LineCoverage> {
   return result;
 }
 
-function checkTestPresence(files: readonly string[], labels: readonly string[]): readonly string[] {
-  const productionFiles = files.filter(isProductionSource);
-  const testFiles = files.filter(isTestFile);
+function parseReview(value: unknown): ReviewRecord | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    !isRecord(value.user) ||
+    typeof value.user.login !== 'string' ||
+    typeof value.state !== 'string' ||
+    typeof value.commit_id !== 'string' ||
+    typeof value.submitted_at !== 'string'
+  ) {
+    return undefined;
+  }
+  return {
+    id: value.id,
+    login: value.user.login,
+    state: value.state,
+    commitId: value.commit_id,
+    submittedAt: value.submitted_at,
+  };
+}
+
+async function fetchPullRequestReviews(): Promise<readonly ReviewRecord[]> {
+  const token = process.env.GITHUB_TOKEN?.trim() ?? '';
+  const repository = process.env.GITHUB_REPOSITORY?.trim() ?? '';
+  const prNumber = process.env.PR_NUMBER?.trim() ?? '';
+  if (token.length === 0 || repository.length === 0 || !/^\d+$/.test(prNumber)) {
+    throw new Error(
+      'A trusted test-change exemption requires GITHUB_TOKEN, GITHUB_REPOSITORY and PR_NUMBER for GitHub review verification.',
+    );
+  }
+  const apiUrl = (process.env.GITHUB_API_URL?.trim() || 'https://api.github.com').replace(
+    /\/$/,
+    '',
+  );
+  const response = await fetch(
+    `${apiUrl}/repos/${repository}/pulls/${prNumber}/reviews?per_page=100`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': GITHUB_API_VERSION,
+      },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`GitHub review lookup failed with HTTP ${response.status}.`);
+  }
+  const raw: unknown = await response.json();
+  if (!Array.isArray(raw)) {
+    throw new Error('GitHub review lookup did not return an array.');
+  }
+  return raw.map(parseReview).filter((review): review is ReviewRecord => review !== undefined);
+}
+
+function hasTrustedApprovalOnHead(reviews: readonly ReviewRecord[], headSha: string): boolean {
+  const latestByUser = new Map<string, ReviewRecord>();
+  const ordered = reviews.toSorted(
+    (left, right) => left.submittedAt.localeCompare(right.submittedAt) || left.id - right.id,
+  );
+  for (const review of ordered) {
+    const login = review.login.toLowerCase();
+    if (
+      !TRUSTED_MAINTAINERS.some((maintainer) => maintainer.toLowerCase() === login) ||
+      review.state === 'COMMENTED' ||
+      review.state === 'PENDING'
+    ) {
+      continue;
+    }
+    latestByUser.set(login, review);
+  }
+  return [...latestByUser.values()].some(
+    (review) => review.state === 'APPROVED' && review.commitId === headSha,
+  );
+}
+
+async function checkTestPresence(
+  productionFiles: readonly string[],
+  testFiles: readonly string[],
+): Promise<readonly string[]> {
   if (productionFiles.length === 0 || testFiles.length > 0) {
     return [];
   }
-  if (labels.includes(TEST_EXEMPTION_LABEL)) {
-    writeOut(
-      `Test-change requirement explicitly exempted by the "${TEST_EXEMPTION_LABEL}" label. Coverage and mutation gates still apply.`,
-    );
-    return [];
+
+  const headSha = process.env.PR_HEAD_SHA?.trim() ?? '';
+  if (!/^[a-f0-9]{40}$/.test(headSha)) {
+    return [
+      'Test-change exemption requires PR_HEAD_SHA to be the 40-character current PR head commit.',
+    ];
   }
-  return [
-    `Production files changed without any added or modified test file (${productionFiles.join(
-      ', ',
-    )}).`,
-    `Add or update tests, or explicitly justify an exemption with the "${TEST_EXEMPTION_LABEL}" label.`,
-  ];
+
+  let reviewedOnHead: boolean;
+  try {
+    reviewedOnHead = hasTrustedApprovalOnHead(await fetchPullRequestReviews(), headSha);
+  } catch (error: unknown) {
+    return [
+      `Test-change exemption could not be verified: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    ];
+  }
+  if (!reviewedOnHead) {
+    return [
+      `Production files changed without any added or modified test file (${productionFiles.join(
+        ', ',
+      )}).`,
+      `Exemption requires an APPROVED GitHub review by a trusted maintainer (${TRUSTED_MAINTAINERS.join(
+        ', ',
+      )}) bound to PR head ${headSha}. Labels, comments and PR descriptions are not accepted.`,
+    ];
+  }
+
+  writeOut(
+    `Test-change presence check exempted by trusted maintainer approval on PR head ${headSha}. Coverage and changed-line gates still apply.`,
+  );
+  return [];
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const baseRef = process.env.DIFF_BASE?.trim() ?? '';
   if (baseRef.length === 0) {
     writeOut('PR quality policy skipped: DIFF_BASE is not set.');
@@ -208,23 +314,35 @@ function main(): number {
     return 1;
   }
 
-  const labels = (process.env.PR_LABELS ?? '')
-    .split(',')
-    .map((label) => label.trim())
-    .filter((label) => label.length > 0);
-  const failures = [...checkTestPresence(changedFiles(mergeBase), labels)];
+  const files = changedFiles(mergeBase);
+  const productionFiles = files.filter(isProductionSource);
+  const testFiles = files.filter(isTestFile);
+  const failures = [...(await checkTestPresence(productionFiles, testFiles))];
 
-  const changedLines = addedLinesByFile(mergeBase);
   const coverage = loadCoverage();
   let executableCount = 0;
   let coveredCount = 0;
+  let verifiedFileCount = 0;
   const uncovered: string[] = [];
+  const excludedFiles: string[] = [];
 
-  for (const [file, lines] of changedLines) {
-    const fileCoverage = coverage.get(file);
-    if (fileCoverage === undefined) {
+  for (const [file, lines] of addedLinesByFile(mergeBase)) {
+    if (!productionFiles.includes(file)) {
       continue;
     }
+    if (isExplicitlyExcludedFromCoverage(file)) {
+      excludedFiles.push(file);
+      continue;
+    }
+    const fileCoverage = coverage.get(file);
+    if (fileCoverage === undefined) {
+      failures.push(
+        `Missing coverage evidence for changed production file ${file}; it is not explicitly excluded from coverage.`,
+      );
+      continue;
+    }
+    verifiedFileCount += 1;
+
     for (const line of Array.from(lines).toSorted((left, right) => left - right)) {
       if (!fileCoverage.executable.has(line)) {
         continue;
@@ -238,18 +356,28 @@ function main(): number {
     }
   }
 
-  const percentage = executableCount === 0 ? 100 : (coveredCount / executableCount) * 100;
-  writeOut(
-    `Changed-line executable coverage: ${coveredCount}/${executableCount} (${percentage.toFixed(
-      1,
-    )}%; required ${MIN_CHANGED_LINE_COVERAGE}%).`,
-  );
-  if (percentage < MIN_CHANGED_LINE_COVERAGE) {
-    failures.push(
-      `Changed-line executable coverage is below ${MIN_CHANGED_LINE_COVERAGE}%${
-        uncovered.length > 0 ? `: ${uncovered.join(', ')}` : '.'
-      }`,
+  if (executableCount === 0) {
+    const excludedNote =
+      excludedFiles.length > 0 ? ` Explicitly excluded changes: ${excludedFiles.join(', ')}.` : '';
+    writeOut(
+      verifiedFileCount > 0
+        ? `Changed-line coverage: no executable changed lines in ${verifiedFileCount} coverage-tracked file(s).${excludedNote}`
+        : `Changed-line coverage: no coverage-tracked executable changes.${excludedNote}`,
     );
+  } else {
+    const percentage = (coveredCount / executableCount) * 100;
+    writeOut(
+      `Changed-line executable coverage: ${coveredCount}/${executableCount} (${percentage.toFixed(
+        1,
+      )}%; required ${MIN_CHANGED_LINE_COVERAGE}%).`,
+    );
+    if (percentage < MIN_CHANGED_LINE_COVERAGE) {
+      failures.push(
+        `Changed-line executable coverage is below ${MIN_CHANGED_LINE_COVERAGE}%${
+          uncovered.length > 0 ? `: ${uncovered.join(', ')}` : '.'
+        }`,
+      );
+    }
   }
 
   if (failures.length > 0) {
@@ -264,7 +392,7 @@ function main(): number {
 }
 
 try {
-  process.exitCode = main();
+  process.exitCode = await main();
 } catch (error: unknown) {
   writeError(`PR quality policy failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

@@ -10,6 +10,8 @@
     "format": "vp fmt",
     "format:check": "vp fmt --check",
     "arch:check": "depcruise src --config .dependency-cruiser.cjs",
+    "check:directives": "node scripts/check-ignore-directives.ts",
+    "check:boundaries": "node scripts/check-business-boundaries.ts",
     "test": "vp test",
     "build": "vp pack",
     "start": "node dist/main.mjs",
@@ -17,7 +19,8 @@
     "test:mutation": "stryker run",
     "smoke": "node scripts/smoke.ts",
     "quality:policy": "node scripts/check-pr-quality.ts",
-    "verify": "vp run typecheck && vp run lint && vp run format:check && vp run arch:check && vp run test:coverage && vp run test:mutation && vp pack && vp run smoke && vp run quality:policy"
+    "verify:guardrails": "node scripts/guardrails.ts",
+    "verify": "vp run typecheck && vp run lint && vp run format:check && vp run arch:check && vp run check:directives && vp run check:boundaries && vp run test:coverage && vp run test:mutation && vp pack && vp run smoke && vp run quality:policy"
   },
   "dependencies": {
     "zod": "4.6.7"

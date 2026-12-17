@@ -2,20 +2,36 @@ import { describe, expect, it } from 'vite-plus/test';
 import { err, ok, type Result } from '../../shared/result.js';
 import {
   CreateTaskInputSchema,
+  FailureReasonSchema,
+  TaskIdSchema,
   TaskSchema,
+  TaskTitleSchema,
   createTask,
   createTaskService,
+  isTimestampOrderValid,
+  parseTimestamp,
   transition,
   type CreateTaskInput,
+  type FailureReason,
   type Task,
   type TaskAction,
   type TaskId,
   type TaskStore,
 } from './index.js';
 
-const T0 = 1_700_000_000_000;
-const T1 = T0 + 1_000;
-const T2 = T1 + 1_000;
+const T0_MS = 1_700_000_000_000;
+const T1_MS = T0_MS + 1_000;
+const T2_MS = T1_MS + 1_000;
+const T0 = parseTimestamp(T0_MS);
+const T1 = parseTimestamp(T1_MS);
+const T2 = parseTimestamp(T2_MS);
+const T1_MINUS_ONE = parseTimestamp(T1_MS - 1);
+const TASK_ID = TaskIdSchema.parse('task-1');
+const MISSING_ID = TaskIdSchema.parse('missing');
+
+function failureReason(value: string): FailureReason {
+  return FailureReasonSchema.parse(value);
+}
 
 function expectOk<T, E>(result: Result<T, E>): T {
   if (!result.ok) {
@@ -64,26 +80,28 @@ const input = parseInput({ id: 'task-1', title: '  Write README  ' });
 const pending = createTask(input);
 const running = expectOk(transition(pending, { type: 'start', at: T1 }));
 const completed = expectOk(transition(running, { type: 'complete', at: T2 }));
-const failed = expectOk(transition(running, { type: 'fail', at: T2, reason: 'Checks failed' }));
+const failed = expectOk(
+  transition(running, { type: 'fail', at: T2, reason: failureReason('Checks failed') }),
+);
 
 describe('task contracts', () => {
   it('validates each state shape and the terminal-time invariant', () => {
     const validPayloads: readonly unknown[] = [
       { id: 'task-1', title: 'Write README', status: 'pending' },
-      { id: 'task-1', title: 'Write README', status: 'running', startedAt: T1 },
+      { id: 'task-1', title: 'Write README', status: 'running', startedAt: T1_MS },
       {
         id: 'task-1',
         title: 'Write README',
         status: 'completed',
-        startedAt: T1,
-        completedAt: T2,
+        startedAt: T1_MS,
+        completedAt: T2_MS,
       },
       {
         id: 'task-1',
         title: 'Write README',
         status: 'failed',
-        startedAt: T1,
-        failedAt: T2,
+        startedAt: T1_MS,
+        failedAt: T2_MS,
         reason: 'Checks failed',
       },
     ];
@@ -97,15 +115,15 @@ describe('task contracts', () => {
         id: 'task-1',
         title: 'Write README',
         status: 'completed',
-        startedAt: T1,
-        completedAt: T0,
+        startedAt: T1_MS,
+        completedAt: T0_MS,
       },
       {
         id: 'task-1',
         title: 'Write README',
         status: 'failed',
-        startedAt: T1,
-        failedAt: T0,
+        startedAt: T1_MS,
+        failedAt: T0_MS,
         reason: 'Checks failed',
       },
       { id: 'task-1', title: 'Write README', status: 'pending', unexpected: true },
@@ -113,8 +131,8 @@ describe('task contracts', () => {
         id: 'task-1',
         title: 'Write README',
         status: 'failed',
-        startedAt: T1,
-        failedAt: T2,
+        startedAt: T1_MS,
+        failedAt: T2_MS,
         reason: '   ',
       },
       { id: 'task-1', title: 'Write README', status: 'waiting' },
@@ -141,6 +159,12 @@ describe('task contracts', () => {
     for (const candidate of invalidInputs) {
       expect(CreateTaskInputSchema.safeParse(candidate).success).toBe(false);
     }
+  });
+
+  it('uses one timestamp ordering invariant for schema and domain calls', () => {
+    expect(isTimestampOrderValid(T0, T0)).toBe(true);
+    expect(isTimestampOrderValid(T0, T1)).toBe(true);
+    expect(isTimestampOrderValid(T1, T0)).toBe(false);
   });
 });
 
@@ -185,6 +209,22 @@ describe('createTask and transition', () => {
     expect(completed).not.toBe(running);
   });
 
+  it('freezes domain objects and rejects runtime mutation attempts', () => {
+    const parsed = TaskSchema.parse({
+      id: 'task-1',
+      title: 'Write README',
+      status: 'running',
+      startedAt: T1_MS,
+    });
+    const parsedTitle = TaskTitleSchema.parse('Tampered');
+    for (const task of [pending, running, completed, failed, parsed]) {
+      expect(Object.isFrozen(task)).toBe(true);
+    }
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Reflect.set(pending, 'title', parsedTitle)).toBe(false);
+    expect(pending.title).toBe('Write README');
+  });
+
   it('rejects every disallowed transition without mutating the task', () => {
     const invalidCases: readonly {
       readonly task: Task;
@@ -192,21 +232,29 @@ describe('createTask and transition', () => {
       readonly to: 'running' | 'completed' | 'failed';
     }[] = [
       { task: pending, action: { type: 'complete', at: T1 }, to: 'completed' },
-      { task: pending, action: { type: 'fail', at: T1, reason: 'x' }, to: 'failed' },
+      { task: pending, action: { type: 'fail', at: T1, reason: failureReason('x') }, to: 'failed' },
       { task: running, action: { type: 'start', at: T2 }, to: 'running' },
       { task: completed, action: { type: 'start', at: T2 }, to: 'running' },
       { task: completed, action: { type: 'complete', at: T2 }, to: 'completed' },
-      { task: completed, action: { type: 'fail', at: T2, reason: 'x' }, to: 'failed' },
+      {
+        task: completed,
+        action: { type: 'fail', at: T2, reason: failureReason('x') },
+        to: 'failed',
+      },
       { task: failed, action: { type: 'start', at: T2 }, to: 'running' },
       { task: failed, action: { type: 'complete', at: T2 }, to: 'completed' },
-      { task: failed, action: { type: 'fail', at: T2, reason: 'x' }, to: 'failed' },
+      {
+        task: failed,
+        action: { type: 'fail', at: T2, reason: failureReason('x') },
+        to: 'failed',
+      },
     ];
 
     for (const example of invalidCases) {
       const snapshot = JSON.stringify(example.task);
       expect(expectErr(transition(example.task, example.action))).toEqual({
         code: 'task/invalid-transition',
-        taskId: example.task.id,
+        taskId: TASK_ID,
         from: example.task.status,
         to: example.to,
       });
@@ -217,7 +265,7 @@ describe('createTask and transition', () => {
   it('allows same-instant terminal transitions and rejects time moving backwards', () => {
     for (const action of [
       { type: 'complete', at: T1 },
-      { type: 'fail', at: T1, reason: 'Failed immediately' },
+      { type: 'fail', at: T1, reason: failureReason('Failed immediately') },
     ] satisfies readonly TaskAction[]) {
       expect(expectOk(transition(running, action)), `same-instant ${action.type}`).toMatchObject({
         status: action.type === 'complete' ? 'completed' : 'failed',
@@ -226,14 +274,14 @@ describe('createTask and transition', () => {
     }
 
     for (const action of [
-      { type: 'complete', at: T1 - 1 },
-      { type: 'fail', at: T1 - 1, reason: 'Too early' },
+      { type: 'complete', at: T1_MINUS_ONE },
+      { type: 'fail', at: T1_MINUS_ONE, reason: failureReason('Too early') },
     ] satisfies readonly TaskAction[]) {
       expect(expectErr(transition(running, action))).toEqual({
         code: 'task/invalid-time-order',
-        taskId: 'task-1',
+        taskId: TASK_ID,
         startedAt: T1,
-        attemptedAt: T1 - 1,
+        attemptedAt: T1_MINUS_ONE,
       });
     }
     expect(running).toEqual({
@@ -251,11 +299,11 @@ describe('createTaskService', () => {
     const service = createTaskService(store);
 
     expect(expectOk(service.create(input))).toEqual(pending);
-    expect(expectOk(service.get('task-1'))).toEqual(pending);
+    expect(expectOk(service.get(TASK_ID))).toEqual(pending);
     expect(expectOk(service.list())).toEqual([pending]);
 
-    expect(expectOk(service.apply('task-1', { type: 'start', at: T1 }))).toEqual(running);
-    expect(expectOk(service.apply('task-1', { type: 'complete', at: T2 }))).toEqual(completed);
+    expect(expectOk(service.apply(TASK_ID, { type: 'start', at: T1 }))).toEqual(running);
+    expect(expectOk(service.apply(TASK_ID, { type: 'complete', at: T2 }))).toEqual(completed);
     expect(expectOk(service.list())).toEqual([completed]);
     expect(store.tasks.size).toBe(1);
   });
@@ -269,27 +317,27 @@ describe('createTaskService', () => {
       expectErr(service.create(parseInput({ id: 'task-1', title: 'Replacement title' }))),
     ).toEqual({
       code: 'task/already-exists',
-      taskId: 'task-1',
+      taskId: TASK_ID,
     });
-    expect(expectOk(service.get('task-1'))).toEqual(pending);
+    expect(expectOk(service.get(TASK_ID))).toEqual(pending);
 
-    expect(expectErr(service.get('missing'))).toEqual({
+    expect(expectErr(service.get(MISSING_ID))).toEqual({
       code: 'task/not-found',
-      taskId: 'missing',
+      taskId: MISSING_ID,
     });
-    expect(expectErr(service.apply('missing', { type: 'start', at: T1 }))).toEqual({
+    expect(expectErr(service.apply(MISSING_ID, { type: 'start', at: T1 }))).toEqual({
       code: 'task/not-found',
-      taskId: 'missing',
+      taskId: MISSING_ID,
     });
 
-    expect(expectOk(service.apply('task-1', { type: 'start', at: T1 }))).toEqual(running);
-    expect(expectErr(service.apply('task-1', { type: 'start', at: T2 }))).toEqual({
+    expect(expectOk(service.apply(TASK_ID, { type: 'start', at: T1 }))).toEqual(running);
+    expect(expectErr(service.apply(TASK_ID, { type: 'start', at: T2 }))).toEqual({
       code: 'task/invalid-transition',
-      taskId: 'task-1',
+      taskId: TASK_ID,
       from: 'running',
       to: 'running',
     });
-    expect(store.tasks.get('task-1')).toEqual(running);
+    expect(store.tasks.get(TASK_ID)).toEqual(running);
   });
 
   it('maps store failures to structured errors for every operation', () => {
@@ -303,16 +351,14 @@ describe('createTaskService', () => {
     expect(unreadable.create(input)).toEqual(
       err({ code: 'task/storage-failed', operation: 'get' }),
     );
-    expect(unreadable.get('task-1')).toEqual(
-      err({ code: 'task/storage-failed', operation: 'get' }),
-    );
-    expect(unreadable.apply('task-1', { type: 'start', at: T1 })).toEqual(
+    expect(unreadable.get(TASK_ID)).toEqual(err({ code: 'task/storage-failed', operation: 'get' }));
+    expect(unreadable.apply(TASK_ID, { type: 'start', at: T1 })).toEqual(
       err({ code: 'task/storage-failed', operation: 'get' }),
     );
     expect(unreadable.list()).toEqual(ok([]));
 
     const saveFailureStore: TaskStore = {
-      get: (id) => ok(id === 'task-1' ? running : undefined),
+      get: (id) => ok(id === TASK_ID ? running : undefined),
       list: () => err({ code: 'task-store/failure', operation: 'list' }),
       save: () => err({ code: 'task-store/failure', operation: 'save' }),
     };
@@ -321,7 +367,7 @@ describe('createTaskService', () => {
     expect(unwritable.create(parseInput({ id: 'task-new', title: 'Another task' }))).toEqual(
       err({ code: 'task/storage-failed', operation: 'save' }),
     );
-    expect(unwritable.apply('task-1', { type: 'complete', at: T2 })).toEqual(
+    expect(unwritable.apply(TASK_ID, { type: 'complete', at: T2 })).toEqual(
       err({ code: 'task/storage-failed', operation: 'save' }),
     );
     expect(unwritable.list()).toEqual(err({ code: 'task/storage-failed', operation: 'list' }));
