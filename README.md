@@ -59,4 +59,4 @@ vp run test:mutation        # 核心业务专项变异测试
 
 ## 工程反思
 
-在重要功能/版本完成、反复返工、错误代码通过门禁、规则误报或工程维护成本上升后，可按需调用 [`$engineering-retrospective`](.agents/skills/engineering-retrospective/SKILL.md)。它以 [`DESIGN.md`](DESIGN.md) 为设计初心基准，默认只读分析并输出证据驱动的报告与提案，不修改代码、文档或门禁，不进入 `verify`/CI，也不用于普通开发任务。
+在重要功能/版本完成、反复返工、错误代码通过门禁、规则误报或工程维护成本上升后，可按需调用 [`$engineering-retrospective`](.agents/skills/engineering-retrospective/SKILL.md)。它按问题范围选择完整或专项反思，以 [`DESIGN.md`](DESIGN.md) 为设计初心基准，默认只读分析并输出证据驱动的报告与提案，不修改代码、文档或门禁，不进入 `verify`/CI，也不用于普通开发任务。
