@@ -2,7 +2,7 @@
 
 面向 AI Agent 持续开发和维护的高约束、低复杂度 TypeScript 工程母版。它刻意保持单仓库、单 Package、少量文件和清晰的模块边界，把最容易出错的规则交给编译器、Lint、架构检查和自动化测试，而不是依赖 Agent 记忆。
 
-远程仓库：[hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)（private，`main` 分支）。
+远程仓库：[hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)（public，`main` 分支；`protect-main` Ruleset 已启用）。
 
 ## 设计理念
 
@@ -232,24 +232,34 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 - 显式执行 `vp install --frozen-lockfile`；锁文件不一致或安装失败都会使对应步骤失败。
 - 执行业务入口完全相同的 `vp run verify`；没有 `continue-on-error`、`|| true` 或可选步骤。任一步失败，Job 与工作流失败。
 
-**当前仓库状态**：项目已推送到 [hanfang5057-byte/demo-project](https://github.com/hanfang5057-byte/demo-project)（private）。首个提交的 `CI / verify` 已在 GitHub Actions 上实际运行并通过（[run 49954612807](https://github.com/hanfang5057-byte/demo-project/actions/runs/49954612807)，`conclusion: success`），`verify` 状态检查已注册。当前账号下的该私有仓库处于 GitHub Free 计划；实际调用 Rulesets 与经典分支保护 API 都返回 `403`，提示需要升级 GitHub Pro 或将仓库设为公开。因此**目前尚未启用任何远程分支保护或必需状态检查**，下面的启用步骤供升级套餐或调整可见性后使用。
+**当前仓库状态**：项目已发布为 [公开仓库](https://github.com/hanfang5057-byte/demo-project)（`main` 为默认分支）。GitHub Actions 的 `CI / verify` 已实际运行并通过（[首次运行 49954612807](https://github.com/hanfang5057-byte/demo-project/actions/runs/49954612807)，`conclusion: success`）。公开仓库上生效的 [`protect-main` 分支规则集](https://github.com/hanfang5057-byte/demo-project/rules/29760270) 已启用，`bypass_actors` 为空，强制执行：
+
+- 所有变更必须通过 pull request 合入，禁止直接推送到 `main`；
+- 必须通过 `verify` 状态检查，并且分支必须基于最新基线通过检查；
+- 禁止删除 `main`、禁止非快进式推送。
+
+实测从临时克隆直接向 `main` 推送空提交被 GitHub 拒绝（`GH013`：必须通过 pull request，且缺少 `verify`）。当前只有一名维护者，因此必需人工批准数设为 `0`：PR 与绿色 `verify` 是硬门槛，但维护者可以在检查通过后自行合并自己的 PR。治理文件路径限制与强制 Code Owner 审核尚未启用，原因见下文。
 
 ### 将 CI 设为合并前置条件（仓库管理员操作）
 
-1. 确认 `CI / verify` 已成功运行（本仓库首个运行已通过）。若使用私有仓库，请确认套餐支持 Rulesets（GitHub Free 对公共仓库支持；私有仓库通常需要 Pro、Team 或 Enterprise）。
+本仓库已经启用 `protect-main`；以下步骤用于复核配置或在其他仓库复现：
+
+1. 确认 `CI / verify` 已成功运行。本仓库是公开仓库，GitHub Free 已支持 Rulesets；若复制到私有仓库，需要 Pro、Team 或 Enterprise 等支持 Rulesets 的套餐。
 2. 打开 **Settings → Rules → Rulesets → New branch ruleset**，名称例如 `protect-main`，将 Enforcement status 设为 **Active**。
 3. 在 Target branches 中添加默认分支（如 `main`），或按团队分支策略选择需要保护的分支。
 4. Bypass list 保持为空（或只允许极少数的治理应急角色/团队）；启用 **Restrict deletions**、**Block force pushes**。
-5. 启用 **Require a pull request before merging**（建议至少 1 个审批，并开启新提交时撤销过期审批）；按团队需要启用 **Require linear history**。
+5. 启用 **Require a pull request before merging**。单维护者仓库可将必需批准数设为 `0`，仍强制 PR 与绿色 `verify`；有第二位可信维护者后再提高批准数，并开启新提交时撤销过期批准。
 6. 启用 **Require status checks to pass before merging**，搜索并添加 `verify`；勾选 **Require branches to be up to date before merging**，避免未包含基线新提交的旧绿灯被合并。如界面允许指定期望来源，将来源限制为 GitHub Actions。
-7. 点击 **Create** 激活。之后，未通过 `verify` 的提交不能合入目标分支。
+7. 点击 **Create** 激活。之后用 `gh ruleset check main --repo <owner>/<repo>` 确认规则生效，再从临时克隆尝试直接向 `main` 推送一个空提交，应被拒绝。
 
 ### 保护质量治理配置
 
 质量治理文件至少包括：`.github/workflows/**`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`tsconfig.json`、`vite.config.ts`、`.dependency-cruiser.cjs` 和 `AGENTS.md`。
 
+本仓库当前已对 `main` 强制 PR、`verify`、防删除和防强推，但尚未启用治理文件专用的路径限制或强制 Code Owner 审核。这个仓库是 GitHub Free 公开仓库且只有一名维护者：公开仓库的 Free 计划不能使用 push rulesets，而将必需批准数或 Code Owner 审核设为 `1` 会让唯一维护者无法批准自己的 PR。要补齐这一层，需要增加第二位可信维护者，或转入支持 push rulesets 的 GitHub Team 私有/内部仓库。
+
 - 在支持 **push rulesets** 的仓库（官方文档当前说明为 GitHub Team 的私有/内部仓库），创建第二个规则集：**Settings → Rules → Rulesets → New push ruleset**，使用 **Restrict file paths** 限制上述路径；Bypass list 只保留负责治理的团队或所有者，且将变更流程规定为：先提 PR，由治理负责人审阅后再合并。注意 push ruleset 的绕过权限会覆盖整个 fork 网络。
-- 在不支持 push rulesets 的仓库，使用 `.github/CODEOWNERS` 给上述路径指定真实的质量治理团队/所有者，并在分支规则集中要求 Code Owners 审批。仓库管理员通常仍拥有绕过能力，因此还应通过组织层面的权限与审计约束管理员。
+- 在不支持 push rulesets 的仓库，使用 `.github/CODEOWNERS` 给上述路径指定真实的质量治理团队/所有者，并在分支规则集中要求 Code Owners 审批。必须确保审批人不是 PR 作者；仓库管理员通常仍拥有绕过能力，因此还应通过组织层面的权限与审计约束管理员。
 - 无论采用哪种方式，都不要允许普通 `write` 角色直接绕过必需检查；更改门槛配置本身必须走与业务代码相同的 review 流程。
 
 参考：[GitHub Rulesets 可用规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)、[创建仓库 Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)。
@@ -280,7 +290,7 @@ vp run arch:check      # depcruise src --config .dependency-cruiser.cjs
 
 ## 当前能力边界与剩余风险
 
-- **远程分支保护尚未启用**：GitHub Actions 已实际运行并通过，证明工作流和远程 CI 路径可用；但当前 GitHub Free 私有仓库不支持 Rulesets 或经典分支保护（API 返回 `403`），因此 `main` 目前没有强制合并门槛。升级到支持的套餐或改为公开仓库后，再按上文步骤启用 `verify` 必需检查与治理路径保护。
+- **远程门禁已启用，但人工审查层仍待补强**：公开仓库的 `protect-main` Ruleset 已要求 PR、`verify`、最新基线并禁止删除与强推，直接推送已被实测拒绝。但单维护者模式下必需人工批准数为 `0`，且 GitHub Free 公开仓库不支持 push rulesets 的治理路径限制；强制 Code Owner 审核也需要第二位可审批的维护者。要补齐治理文件保护，需要增加可信协作者，或使用支持 push rulesets 的套餐/仓库类型。
 - **类型系统只覆盖编译期**：运行时外部输入仍必须经过 Zod；不要把 `as`、`any` 或 JSON 解析结果直接传入内部接口。OpenAPI、JSON Schema 等外部 schema 若将来出现，应从同一 Zod 源导出，避免双份定义。
 - **Oxlint 并非全覆盖**：它不是完整的 ESLint 插件生态替代品；当前类型感知规则覆盖并非 100%，本项目只启用并实证了上列规则。`typescript/consistent-return` 与 `no-fallthrough` 由前述编译器选项替代。自定义规则没有引入，除非确实需要且官方插件机制值得增加复杂度。
 - **忽略注释仍有残余通道**：eslint 风格的 disable 无效，但原生 `oxlint-disable*` 仍可能压低单行规则；`reportUnusedDisableDirectives` 只能找出未使用的指令。治理上由 AGENTS.md 禁止，并由治理配置保护；当前没有额外脚本扫描新增加的 native disable。
