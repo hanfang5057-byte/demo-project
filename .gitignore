@@ -3,6 +3,7 @@ node_modules/
 dist/
 coverage/
 .vite-task/
+.stryker-tmp/
 .env
 .env.*
 !.env.example

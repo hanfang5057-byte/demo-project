@@ -214,12 +214,16 @@ describe('createTask and transition', () => {
     }
   });
 
-  it('allows same-instant completion and rejects time moving backwards', () => {
-    expect(expectOk(transition(running, { type: 'complete', at: T1 }))).toMatchObject({
-      status: 'completed',
-      startedAt: T1,
-      completedAt: T1,
-    });
+  it('allows same-instant terminal transitions and rejects time moving backwards', () => {
+    for (const action of [
+      { type: 'complete', at: T1 },
+      { type: 'fail', at: T1, reason: 'Failed immediately' },
+    ] satisfies readonly TaskAction[]) {
+      expect(expectOk(transition(running, action)), `same-instant ${action.type}`).toMatchObject({
+        status: action.type === 'complete' ? 'completed' : 'failed',
+        startedAt: T1,
+      });
+    }
 
     for (const action of [
       { type: 'complete', at: T1 - 1 },
