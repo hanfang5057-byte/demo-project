@@ -21,7 +21,6 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
-    "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts", "type-tests/**/*.ts", "vite.config.ts"]
