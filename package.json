@@ -1,0 +1,31 @@
+{
+  "name": "demo-project",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small, high-constraint TypeScript project template for continuous AI-agent development.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "vp lint",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "arch:check": "depcruise src --config .dependency-cruiser.cjs",
+    "test": "vp test",
+    "build": "vp pack",
+    "start": "node dist/main.mjs",
+    "verify": "vp run typecheck && vp run lint && vp run format:check && vp run arch:check && vp test && vp pack"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
+    "typescript": "6.0.3",
+    "vite-plus": "1.11.0"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@11.28.5"
+}
