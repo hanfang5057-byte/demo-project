@@ -9,7 +9,7 @@
     "lint": "vp lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
-    "arch:check": "depcruise src --config .dependency-cruiser.cjs",
+    "arch:check": "depcruise src --config .dependency-cruiser.mjs",
     "check:directives": "node scripts/check-ignore-directives.ts",
     "test": "vp test",
     "build": "vp pack",

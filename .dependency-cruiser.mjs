@@ -1,7 +1,8 @@
 // @ts-check
+import restricted from './scripts/restricted-imports.json' with { type: 'json' };
 
 /** @type {import('dependency-cruiser').IConfiguration} */
-module.exports = {
+export default {
   forbidden: [
     {
       name: 'no-circular',
@@ -94,7 +95,7 @@ module.exports = {
       from: { path: '^src/(modules|shared)/' },
       to: {
         dependencyTypes: ['core'],
-        path: '^(node:)?(fs|fs/promises|http|https|http2|net|tls|dgram|dns|child_process|worker_threads|cluster|inspector|module|vm|repl|readline|readline/promises|process|crypto)$',
+        path: restricted.core,
       },
     },
     {
@@ -104,7 +105,7 @@ module.exports = {
         'Business modules and shared code must use an injected port, not a network client library.',
       from: { path: '^src/(modules|shared)/' },
       to: {
-        path: '^node_modules/(axios|got|node-fetch|undici|ky|superagent|request|ws|socket\\.io-client)(/|$)',
+        path: `^node_modules/${restricted.client}`,
       },
     },
   ],

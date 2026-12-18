@@ -21,7 +21,7 @@ const COPY_FILES = [
   'package.json',
   'tsconfig.json',
   'vite.config.ts',
-  '.dependency-cruiser.cjs',
+  '.dependency-cruiser.mjs',
   'stryker.config.json',
   '.gitignore',
   '.node-version',
@@ -52,6 +52,13 @@ function ok(tool: Tool, args: readonly string[] = [], includes: readonly string[
 function bad(tool: Tool, args: readonly string[], includes: readonly string[]): Step {
   return { tool, args, expect: 'fail', includes };
 }
+
+const crossModuleFiles = {
+  'src/modules/guardrail-other/internal.ts': 'export const guardrailInternal = 1;\n',
+  'src/modules/guardrail-other/index.ts': "export { guardrailInternal } from './internal.js';\n",
+  'src/modules/guardrail/guardrail-cross-probe.ts':
+    "import { guardrailInternal } from '../guardrail-other/internal.js';\n\nexport const guardrailCross = guardrailInternal + 1;\n",
+};
 
 const probes: readonly Probe[] = [
   {
@@ -95,17 +102,17 @@ const probes: readonly Probe[] = [
     id: 'domain-unvalidated-brand',
     category: 'domain',
     files: {
-      'src/modules/task/guardrail-brand-probe.ts':
-        "import type { TaskId } from './index.js';\n\nexport const guardrailUnvalidatedId: TaskId = 'unvalidated-id';\n",
+      'src/modules/guardrail/guardrail-brand-probe.ts':
+        "import { z } from 'zod';\nconst id = z.string().brand<'ProbeId'>();\ntype ProbeId = z.output<typeof id>;\n\nexport const guardrailUnvalidatedId: ProbeId = 'unvalidated-id';\n",
     },
-    steps: [bad('tsc', [], ['TS2322', 'TaskId'])],
+    steps: [bad('tsc', [], ['TS2322', 'ProbeId'])],
   },
   {
     id: 'domain-readonly-mutation',
     category: 'domain',
     files: {
-      'src/modules/task/guardrail-readonly-probe.ts':
-        "import type { Task } from './index.js';\n\nexport function guardrailMutate(task: Task): void {\n  task.title = 'mutated';\n}\n",
+      'src/modules/guardrail/guardrail-readonly-probe.ts':
+        "export function guardrailMutate(item: { readonly title: string }): void {\n  item.title = 'mutated';\n}\n",
     },
     steps: [bad('tsc', [], ['TS2540', 'read-only property'])],
   },
@@ -118,36 +125,25 @@ const probes: readonly Probe[] = [
     id: 'state-missing-branch',
     category: 'state',
     files: {
-      'src/modules/task/guardrail-state-probe.ts': [
-        "import type { TaskStatus } from './index.js';",
-        '',
-        'export function guardrailStateLabel(status: TaskStatus): string {',
-        '  switch (status) {',
-        "    case 'pending':",
-        "      return 'pending';",
-        "    case 'running':",
-        "      return 'running';",
-        "    case 'completed':",
-        "      return 'completed';",
-        '  }',
-        '}',
-        '',
-      ].join('\n'),
+      'src/modules/guardrail/guardrail-state-probe.ts':
+        "export function label(state: 'open' | 'closed'): string { switch (state) { case 'open': return 'open'; } }",
     },
     steps: [
-      bad('lint', ['src/modules/task/guardrail-state-probe.ts'], ['switch-exhaustiveness-check']),
+      bad(
+        'lint',
+        ['src/modules/guardrail/guardrail-state-probe.ts'],
+        ['switch-exhaustiveness-check'],
+      ),
     ],
   },
   {
-    id: 'state-illegal-transition',
-    category: 'state',
-    steps: [
-      ok(
-        'test',
-        ['src/modules/task/service.test.ts', '-t', 'rejects every disallowed transition'],
-        ['1 passed'],
-      ),
-    ],
+    id: 'test-discovery',
+    category: 'gate',
+    files: {
+      'src/modules/guardrail/discovery.test.ts':
+        "import { it, expect } from 'vite-plus/test'; it('runs a discovered test', () => { expect(1 + 1).toBe(2); });",
+    },
+    steps: [ok('test', ['src/modules/guardrail/discovery.test.ts'], ['1 passed'])],
   },
   {
     id: 'async-floating-promise',
@@ -237,20 +233,16 @@ const probes: readonly Probe[] = [
     id: 'architecture-illegal-dependency',
     category: 'architecture',
     files: {
-      'src/modules/task/guardrail-adapter-probe.ts':
-        "import { MemoryTaskStore } from '../../adapters/memory-task-store.js';\n\nexport const guardrailAdapter = MemoryTaskStore;\n",
+      'src/adapters/guardrail.ts': 'export const adapter = 1;',
+      'src/modules/guardrail/guardrail-adapter-probe.ts':
+        "export { adapter } from '../../adapters/guardrail.js';",
     },
     steps: [bad('arch', [], ['modules-cannot-import-adapters'])],
   },
   {
     id: 'architecture-cross-module',
     category: 'architecture',
-    files: {
-      'src/modules/billing/internal.ts': 'export const guardrailInternal = 1;\n',
-      'src/modules/billing/index.ts': "export { guardrailInternal } from './internal.js';\n",
-      'src/modules/task/guardrail-cross-probe.ts':
-        "import { guardrailInternal } from '../billing/internal.js';\n\nexport const guardrailCross = guardrailInternal + 1;\n",
-    },
+    files: crossModuleFiles,
     steps: [bad('arch', [], ['cross-module-public-entry-only'])],
   },
   {
@@ -269,7 +261,8 @@ const probes: readonly Probe[] = [
     id: 'architecture-production-imports-test',
     category: 'architecture',
     files: {
-      'src/modules/task/guardrail-test-import-probe.ts':
+      'src/modules/guardrail/service.test.ts': 'export {};',
+      'src/modules/guardrail/guardrail-test-import-probe.ts':
         "import './service.test.js';\n\nexport const guardrailTestImport = 1;\n",
     },
     steps: [bad('arch', [], ['production-cannot-import-tests'])],
@@ -278,10 +271,30 @@ const probes: readonly Probe[] = [
     id: 'architecture-production-imports-dev',
     category: 'architecture',
     files: {
-      'src/modules/task/guardrail-dev-import-probe.ts':
+      'src/modules/guardrail/guardrail-dev-import-probe.ts':
         "import ts from 'typescript';\n\nexport const guardrailDevDependency = ts;\n",
     },
     steps: [bad('arch', [], ['production-cannot-import-dev-dependencies'])],
+  },
+  {
+    id: 'side-effect-dns',
+    category: 'side-effect',
+    files: {
+      'src/modules/guardrail/dns.ts': "export { lookup } from 'node:dns/promises';",
+      'src/shared/guardrail-dns.ts': "export { lookup } from 'dns/promises';",
+    },
+    steps: [
+      bad(
+        'lint',
+        ['src/modules/guardrail/dns.ts', 'src/shared/guardrail-dns.ts'],
+        ['no-restricted-imports', "'node:dns/promises'", "'dns/promises'"],
+      ),
+      bad(
+        'arch',
+        [],
+        ['business-cannot-import-side-effect-core', 'guardrail/dns.ts', 'guardrail-dns.ts'],
+      ),
+    ],
   },
   {
     id: 'side-effect-imports',
@@ -400,7 +413,9 @@ const probes: readonly Probe[] = [
     id: 'side-effect-legal-control',
     category: 'side-effect',
     files: {
+      'src/adapters/guardrail-dns.ts': "export { lookup } from 'node:dns/promises';",
       'src/shared/guardrail-pure-control.ts': [
+        'export function resolve(lookup: (host: string) => Promise<string>, host: string) { return lookup(host); }',
         'interface RandomSource {',
         '  random(): number;',
         '}',
@@ -414,9 +429,34 @@ const probes: readonly Probe[] = [
       ].join('\n'),
     },
     steps: [
-      ok('lint', ['src/shared/guardrail-pure-control.ts']),
+      ok('lint', ['src/shared/guardrail-pure-control.ts', 'src/adapters/guardrail-dns.ts']),
       ok('arch', [], ['no dependency violations found']),
       ok('directives', [], ['Ignore-directive check passed']),
+    ],
+  },
+  {
+    id: 'gate-untested-entry',
+    category: 'gate',
+    files: {
+      'src/modules/guardrail/index.ts': 'export function uncovered() { return 1; }',
+    },
+    steps: [ok('fmt'), bad('verify', [], ['src/modules/guardrail/index.ts', 'per-file threshold'])],
+  },
+  {
+    id: 'gate-undiscovered-test',
+    category: 'gate',
+    files: {
+      'scripts/ignored.test.ts': 'export const ignored = true;',
+      'src/ignored.test.mts':
+        "import { it, expect } from 'vite-plus/test'; it('ignored', () => { expect(1).toBe(2); });",
+    },
+    steps: [
+      ok('fmt'),
+      bad(
+        'verify',
+        [],
+        ['src/ignored.test.mts', 'scripts/ignored.test.ts', 'use src/**/*.test.ts'],
+      ),
     ],
   },
   {
@@ -448,12 +488,7 @@ const probes: readonly Probe[] = [
   {
     id: 'gate-illegal-architecture',
     category: 'gate',
-    files: {
-      'src/modules/billing/internal.ts': 'export const guardrailInternal = 1;\n',
-      'src/modules/billing/index.ts': "export { guardrailInternal } from './internal.js';\n",
-      'src/modules/task/guardrail-gate-cross.ts':
-        "import { guardrailInternal } from '../billing/internal.js';\n\nexport const guardrailCross = guardrailInternal + 1;\n",
-    },
+    files: crossModuleFiles,
     steps: [ok('fmt'), bad('verify', [], ['cross-module-public-entry-only'])],
   },
 ];
@@ -489,7 +524,7 @@ function commandFor(
     case 'lint':
       return [VP, ['lint', ...args]];
     case 'arch':
-      return [DEPCRUISE, ['src', '--config', '.dependency-cruiser.cjs']];
+      return [DEPCRUISE, ['src', '--config', '.dependency-cruiser.mjs']];
     case 'directives':
       return [process.execPath, [path.join(workspace, 'scripts/check-ignore-directives.ts')]];
     case 'test':

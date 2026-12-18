@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus';
+import restricted from './scripts/restricted-imports.json' with { type: 'json' };
 
 export default defineConfig({
   fmt: {
@@ -145,13 +146,11 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex:
-                    '^(node:)?(fs|fs/promises|http|https|http2|net|tls|dgram|dns|child_process|worker_threads|cluster|inspector|module|vm|repl|readline(?:/promises)?|process|crypto)$',
+                  regex: restricted.core,
                   message: 'Business code must not import side-effectful Node APIs.',
                 },
                 {
-                  regex:
-                    '^(axios|got|node-fetch|undici|ky|superagent|request|ws|socket\\.io-client)(/.*)?$',
+                  regex: `^${restricted.client}`,
                   message: 'Business code must use an injected port instead of a network client.',
                 },
               ],
@@ -167,7 +166,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/main.ts', 'src/modules/*/index.ts'],
+      exclude: ['src/**/*.test.ts', 'src/main.ts'],
       reporter: ['text', 'json'],
       reportsDirectory: 'coverage',
       thresholds: {

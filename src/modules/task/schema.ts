@@ -74,6 +74,10 @@ export const CompletedTaskSchema = z
     completedAt: TimestampSchema,
   })
   .strict()
+  .refine((task) => isTimestampOrderValid(task.startedAt, task.completedAt), {
+    path: ['completedAt'],
+    message: 'completedAt must not be earlier than startedAt.',
+  })
   .readonly();
 
 export const FailedTaskSchema = z
@@ -85,6 +89,10 @@ export const FailedTaskSchema = z
     reason: FailureReasonSchema,
   })
   .strict()
+  .refine((task) => isTimestampOrderValid(task.startedAt, task.failedAt), {
+    path: ['failedAt'],
+    message: 'failedAt must not be earlier than startedAt.',
+  })
   .readonly();
 
 export const TaskSchema = z
@@ -94,23 +102,6 @@ export const TaskSchema = z
     CompletedTaskSchema,
     FailedTaskSchema,
   ])
-  .superRefine((task, context) => {
-    if (task.status === 'completed' && !isTimestampOrderValid(task.startedAt, task.completedAt)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['completedAt'],
-        message: 'completedAt must not be earlier than startedAt.',
-      });
-    }
-
-    if (task.status === 'failed' && !isTimestampOrderValid(task.startedAt, task.failedAt)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['failedAt'],
-        message: 'failedAt must not be earlier than startedAt.',
-      });
-    }
-  })
   .readonly();
 
 export const CreateTaskInputSchema = z
