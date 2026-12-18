@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_ROOTS = ['src', 'scripts', 'type-tests'];
-const ROOT_FILES = ['vite.config.ts', '.dependency-cruiser.cjs'];
+const ROOT_FILES = ['vite.config.ts', '.dependency-cruiser.mjs'];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 const TYPE_TEST_PREFIX = 'type-tests/';
 const TS_DIRECTIVE = /^(@ts-(?:ignore|nocheck|expect-error))\b/;
@@ -125,6 +125,16 @@ function inspectComments(relativeFile: string, text: string): Violation[] {
 }
 
 const files = collectSourceFiles();
+for (const file of files) {
+  if (
+    /\.(test|spec)\.[^.]+$/.test(file) &&
+    !(file.startsWith('src/') && file.endsWith('.test.ts'))
+  ) {
+    process.stderr.write(`${file}: test file excluded from discovery; use src/**/*.test.ts\n`);
+    process.exitCode = 1;
+  }
+}
+
 const violations = files.flatMap((file) =>
   inspectComments(file, readFileSync(path.join(ROOT, file), 'utf8')),
 );

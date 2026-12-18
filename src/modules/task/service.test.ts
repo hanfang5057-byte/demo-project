@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { err, ok, type Result } from '../../shared/result.js';
 import {
+  CompletedTaskSchema,
+  FailedTaskSchema,
   CreateTaskInputSchema,
   FailureReasonSchema,
   TaskIdSchema,
@@ -83,6 +85,26 @@ const completed = expectOk(transition(running, { type: 'complete', at: T2 }));
 const failed = expectOk(
   transition(running, { type: 'fail', at: T2, reason: failureReason('Checks failed') }),
 );
+
+describe('terminal task contracts', () => {
+  const base = { id: 'task', title: 'Review', startedAt: T1_MS };
+  for (const [status, field, schema] of [
+    ['completed', 'completedAt', CompletedTaskSchema],
+    ['failed', 'failedAt', FailedTaskSchema],
+  ] as const) {
+    it(`enforces time order for ${status} through both public schemas`, () => {
+      const task = status === 'failed' ? { ...base, status, reason: 'error' } : { ...base, status };
+      for (const contract of [schema, TaskSchema]) {
+        const invalid = contract.safeParse({ ...task, [field]: T1_MS - 1 });
+        expect(invalid.error?.issues[0]?.path).toEqual([field]);
+        for (const at of [T1_MS, T2_MS]) {
+          const validTask = { ...task, [field]: at };
+          expect(contract.parse(validTask)).toEqual(validTask);
+        }
+      }
+    });
+  }
+});
 
 describe('task contracts', () => {
   it('validates each state shape and the terminal-time invariant', () => {

@@ -1,0 +1,4 @@
+{
+  "core": "^(node:)?(fs|fs/promises|http|https|http2|net|tls|dgram|dns|dns/promises|child_process|worker_threads|cluster|inspector|module|vm|repl|readline|readline/promises|process|crypto)$",
+  "client": "(axios|got|node-fetch|undici|ky|superagent|request|ws|socket\\.io-client)(/|$)"
+}

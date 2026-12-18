@@ -31,8 +31,8 @@ vp run test:mutation        # 核心业务专项变异测试
 - 数据契约、品牌类型和业务不变量放在模块的 `schema.ts`，类型从 Zod Schema 推导。
 - 领域函数、状态转换和端口定义放在 `service.ts`，由模块的 `index.ts` 暴露公共接口。
 - 系统时钟、存储等外部能力在 `src/adapters/` 实现端口，并在 `src/main.ts` 组装；业务模块不直接访问外部 IO。
-- 不变量和状态转换只保留一份共享实现；测试从需求和公共行为推导，覆盖正常、非法与边界路径；编译期约束用 `type-tests/` 中的类型测试表达。
-- 架构边界由 `.dependency-cruiser.cjs` 强制，编码规则由 `tsconfig.json`、`vite.config.ts` 和 Oxlint 配置强制；改动这些约束时同步运行 `vp run verify:guardrails`。
+- 不变量和状态转换只保留一份共享实现；运行时测试放在 `src/**/*.test.ts`，从需求和公共行为推导，覆盖正常、非法与边界路径；编译期约束用 `type-tests/` 中的类型测试表达。
+- 架构边界由 `.dependency-cruiser.mjs` 强制，编码规则由 `tsconfig.json`、`vite.config.ts` 和 Oxlint 配置强制；改动这些约束时同步运行 `vp run verify:guardrails`。
 
 ## 复用为新项目
 
@@ -40,9 +40,9 @@ vp run test:mutation        # 核心业务专项变异测试
 2. 按新项目用途调整 `package.json` 与 README；保留 `packageManager`、精确依赖固定与 `pnpm-workspace.yaml` 的 overrides，调整依赖后重新安装并更新锁文件。`DESIGN.md` 保留母版工程设计初心，项目特殊设计另行记录。
 3. `AGENTS.md` 保留通用协作原则，按真实需求最小化扩展；`engineering-retrospective` Skill 保持可复用；产品需求及业务验收标准按项目实际需求建立。
 4. 在新项目 README 中保留一条母版基线记录（如 `母版基线：demo-project@<commit>`），使用复制时源仓库的 Commit SHA 或 tag，不另建版本管理系统。
-5. 先保留示例模块运行 `vp run verify`、`vp run verify:guardrails`、`vp run test:mutation` 作为基线；删除示例业务（如 task）时，同步调整使用说明、领域测试、类型测试与专属 Guardrails 探针。
+5. 先保留示例模块运行 `vp run verify`、`vp run verify:guardrails`、`vp run test:mutation` 作为基线；删除示例业务（如 task）时，同步替换相关适配器、入口、领域测试、类型测试和 `scripts/smoke.ts` 中的 CLI 验收用例，更新使用说明。通用 Guardrails 使用临时样例，无需跟随业务改名。
 6. 不复制 demo-project 的历史整改材料；历史过程和决策留在原仓库的 Git History、PR 或 Issue 中。
-7. 仅在真实需要时调整 `.dependency-cruiser.cjs`、`vite.config.ts` 与 `scripts/guardrails.ts`；新规则应同时验证合法代码通过与违规代码被拒绝。
+7. 仅在真实需要时调整 `.dependency-cruiser.mjs`、`vite.config.ts` 与 `scripts/guardrails.ts`；新规则应同时验证合法代码通过与违规代码被拒绝。
 
 ## 能力边界
 
